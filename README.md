@@ -11,11 +11,15 @@
 
 ## Features
 
-- 116 Bhop Pro maps, plus Run Pro's community maps
+- 123 Bhop Pro maps, plus Run Pro's community maps
 - Movement switches by itself to match the map
 - Online play and spectating, with text chat on Bhop Pro maps
-- Knives, gloves, capes, effects and custom music
+- Private rooms for you and your friends, with races
+- A fight map with the M4A1-S, against friends or bots
+- Emotes and dances
+- Knives, gloves, capes, effects, your own cape and picture, and custom music
 - Third person mode
+- Keys you can change, and a crosshair
 - An R² badge next to other Run² players
 - Mod menu with display, HUD and look settings
 
@@ -32,15 +36,21 @@ Windows may warn you about it, because the game isn't signed.
 | W A S D, Space | Move and jump |
 | Right click | Swing your knife |
 | F | Inspect your knife |
+| G (hold) | Emotes |
+| Tab (hold) | Player list |
+| X | Reload the M4A1-S |
 | V | Free camera |
 | B | Third person |
 | Esc | Menu, including the mod menu |
 
+You can change most of these in the mod menu, under KEYS.
+
 ## Good to know
 
 - This is an unofficial fan mod that uses the real Run Pro and Bhop Pro servers. **You could get banned for using it.**
+- Private rooms are new and may not connect for everyone. They connect you directly to your friends.
 - It's an early test build, so expect bugs.
 
 ## Credits
 
-Run Pro and Bhop Pro are made by begma. The PC project this is built on is by D4V1. Their games, maps, music and models belong to them.
+Run Pro and Bhop Pro are made by begma. The PC project this is built on is by D4V1. Their games, maps, music and models belong to them. The M4A1-S is from Counter-Strike 2 by Valve, ported by 1Matzh.
