@@ -1,7 +1,6 @@
 using UnityEngine;
 
-// First-person hands with a knife, and legs. Rewritten from the phone version (rp/nat/mod.c, tick()).
-[DefaultExecutionOrder(100)] // after the movement has placed the view
+[DefaultExecutionOrder(100)]
 public class Run2View : MonoBehaviour
 {
 	static readonly string[] Holders = { "A0", "M9", "M9Y", "M9B", "KAR", "BFA" };
@@ -15,7 +14,7 @@ public class Run2View : MonoBehaviour
 		"mixamorig:Hips/mixamorig:RightUpLeg/mixamorig:RightLeg/mixamorig:RightFoot",
 		"mixamorig:Hips/mixamorig:RightUpLeg/mixamorig:RightLeg/mixamorig:RightFoot/mixamorig:RightToeBase"
 	};
-	static readonly Vector3 LegsAt = new Vector3(0f, -.7f, -.3f); // the body stays behind the eyes, so it never blocks the way ahead
+	static readonly Vector3 LegsAt = new Vector3(0f, -.7f, -.3f);
 
 	static Run2View me;
 
@@ -41,7 +40,7 @@ public class Run2View : MonoBehaviour
 
 	void OnDestroy() { UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnScene; }
 
-	void OnScene(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) { look = 0f; } // or the game's own robot arms show for a moment
+	void OnScene(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) { look = 0f; }
 
 	public static void InspectNow()
 	{
@@ -57,7 +56,6 @@ public class Run2View : MonoBehaviour
 	int turn;
 	Run2Blur blur;
 
-	// fixed blades have nothing to flip
 	static int Pick(int n) { return n == 0 && Run2Look.Knife >= 1 && Run2Look.Knife <= 3 ? 1 : n; }
 
 	bool Bind()
@@ -91,9 +89,9 @@ public class Run2View : MonoBehaviour
 		var ybot = cam.transform.Find("ybotArm");
 		if (ybot != null)
 		{
-			runProArms = ybot.GetComponentsInChildren<SkinnedMeshRenderer>(true); // the game's own swinging arms, for its own maps
+			runProArms = ybot.GetComponentsInChildren<SkinnedMeshRenderer>(true);
 			var a = ybot.GetComponent<Animator>();
-			if (a != null) a.cullingMode = AnimatorCullingMode.AlwaysAnimate; // the legs copy its walk
+			if (a != null) a.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 			legs = Instantiate(Resources.Load<GameObject>("Run2/Run2Legs"), fpc.transform, false).transform;
 			Transform sa = ybot.Find("Armature"), da = legs.Find("Armature");
 			for (int i = 0; i < 10 && legs != null; i++)
@@ -102,7 +100,7 @@ public class Run2View : MonoBehaviour
 				to[i] = i == 0 ? da : da.Find(LegBones[i]);
 				if (from[i] == null || to[i] == null) { Destroy(legs.gameObject); legs = null; }
 			}
-			if (legs != null) foreach (var r in runProArms) // the robot legs match Run Pro's own arms
+			if (legs != null) foreach (var r in runProArms)
 			{
 				var part = r.name.StartsWith("Alpha_Surface") ? legs.Find("Robot0") : r.name.StartsWith("Alpha_Joints") ? legs.Find("Robot1") : null;
 				if (part != null) part.GetComponent<Renderer>().sharedMaterial = r.sharedMaterial;
@@ -119,21 +117,22 @@ public class Run2View : MonoBehaviour
 
 	void Show()
 	{
-		bool own = Run2Look.Gloves && arms != null, bhop = Run2Maps.Active;
+		bool own = Run2Look.Gloves && arms != null, bhop = Run2Maps.Active, third = Run2Third.On;
 		if (blur != null && blur.enabled != Run2Look.MotionBlur) blur.enabled = Run2Look.MotionBlur;
-		foreach (var r in runProArms) if (r != null) r.enabled = !bhop && Run2Look.ShowHands && !Run2Spectate.On;
+		foreach (var r in runProArms) if (r != null) r.enabled = !bhop && Run2Look.ShowHands && !Run2Spectate.On && !third;
 		if (arms != null)
 		{
-			arms.root.gameObject.SetActive(bhop && Run2Look.ShowHands && own && !Run2Spectate.Behind);
+			arms.root.gameObject.SetActive(bhop && Run2Look.ShowHands && own && !Run2Spectate.Behind && !third);
+			arms.Wear(Run2Look.Glove);
 			arms.Hold(Run2Look.Knife);
 		}
-		hand.gameObject.SetActive(bhop && Run2Look.ShowHands && !own);
-		left.gameObject.SetActive(bhop && Run2Look.ShowHands && !own);
+		hand.gameObject.SetActive(bhop && Run2Look.ShowHands && !own && !third);
+		left.gameObject.SetActive(bhop && Run2Look.ShowHands && !own && !third);
 		if (legs != null)
 		{
-			legs.gameObject.SetActive(Run2Look.Legs && !Run2Spectate.On);
-			fpc.m_MouseLook.MaximumX = Run2Look.Legs ? Mathf.Max(lookDown, 72f) : lookDown; // Run Pro stops at 60, before your own feet
-			legs.Find("Soldier").gameObject.SetActive(bhop); // each game its own
+			legs.gameObject.SetActive(Run2Look.Legs && !Run2Spectate.On && !third);
+			fpc.m_MouseLook.MaximumX = Run2Look.Legs ? Mathf.Max(lookDown, 72f) : lookDown;
+			legs.Find("Soldier").gameObject.SetActive(bhop);
 			legs.Find("Robot0").gameObject.SetActive(!bhop);
 			legs.Find("Robot1").gameObject.SetActive(!bhop);
 		}
@@ -159,7 +158,6 @@ public class Run2View : MonoBehaviour
 		x += v * dt;
 	}
 
-	// turn by a rotation vector in degrees
 	static Quaternion Turn(float x, float y, float z)
 	{
 		var v = new Vector3(x, y, z);
@@ -172,7 +170,6 @@ public class Run2View : MonoBehaviour
 		return d0 * d1 <= 0f ? 0f : 2f * d0 * d1 / (d0 + d1);
 	}
 
-	// smooth line through the key poses that never overshoots them
 	public static void Sample(float[] k, float t, float[] o)
 	{
 		const int C = Run2Poses.Columns;
@@ -301,8 +298,6 @@ public class Run2View : MonoBehaviour
 		legs.localPosition = LegsAt + (camOffset != null ? camOffset.localPosition - Vector3.up * BhopMotor.EyeOffset : Vector3.zero);
 	}
 
-	// ---- Run Pro movement also steps 50 times a second: draw the view between the last two steps
-	// (Bhop Pro movement already does this for itself)
 	public static void StepStarts(FirstPersonController f)
 	{
 		if (me == null || me.fpc != f) return;
@@ -321,13 +316,12 @@ public class Run2View : MonoBehaviour
 			return;
 		}
 		Vector3 behind = before - fpc.transform.position;
-		if (behind.sqrMagnitude > 9f) behind = Vector3.zero; // portal or respawn
+		if (behind.sqrMagnitude > 9f) behind = Vector3.zero;
 		camOffset.localPosition = fpc.transform.InverseTransformVector(behind * (1f - Mathf.Clamp01((Time.time - beforeTime) / Time.fixedDeltaTime)));
 		smoothing = true;
 	}
 }
 
-// Your own body above the legs, cut from the same models everyone else wears: no head or arms, and no open ends to look into.
 public static class Run2Body
 {
 	struct Point { public Vector3 at, face; public Vector2 uv; public BoneWeight on; }
@@ -386,7 +380,7 @@ public static class Run2Body
 		var on = from.boneWeights;
 		var tris = from.triangles;
 		var all = new System.Collections.Generic.List<Point>();
-		var legs = new System.Collections.Generic.List<Point>(); // feet may stand wider than the arms are cut
+		var legs = new System.Collections.Generic.List<Point>();
 		for (int i = 0; i < tris.Length; i += 3)
 		{
 			bool below = at[tris[i]].y < 1.15f && at[tris[i + 1]].y < 1.15f && at[tris[i + 2]].y < 1.15f;
@@ -417,7 +411,6 @@ public static class Run2Body
 		return new Point { at = Vector3.Lerp(a.at, b.at, s), face = Vector3.Lerp(a.face, b.face, s).normalized, uv = Vector2.Lerp(a.uv, b.uv, s), on = s < .5f ? a.on : b.on };
 	}
 
-	// keep what is on the 'way' side, and close the hole with a slightly rounded lid
 	static void Slice(ref System.Collections.Generic.List<Point> all, Vector3 way, float limit)
 	{
 		var keep = new System.Collections.Generic.List<Point>();

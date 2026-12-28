@@ -2,19 +2,17 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
-// Bhop Pro's own first-person arms: its skeleton, knife holds and inspect animations.
 public class Run2Arms
 {
 	class Clip
 	{
 		public int frames, stride;
-		public int[] bone, kind, at; // kind: 1 place, 2 turn, 3 size
+		public int[] bone, kind, at;
 		public float[] v;
 	}
 
 	const float Rate = 60f, Blend = .15f;
 
-	// clip numbers in arms.bytes: hold, then the two inspects
 	static readonly int[][] Family = { new[] { 0, 3, 4 }, new[] { 1, 5, 6 }, new[] { 2, 7, 8 }, new[] { 9, 9, 9 }, new[] { 1, 1, 1 } };
 	static string[] paths;
 	static Clip[] clips;
@@ -24,7 +22,7 @@ public class Run2Arms
 	readonly Vector3[] restAt, restSize, fromAt, fromSize, atNow, sizeNow;
 	readonly Quaternion[] restTurn, fromTurn, turnNow;
 	readonly List<KeyValuePair<int, GameObject>> knives = new List<KeyValuePair<int, GameObject>>();
-	static readonly int[] Models = { 1, 4, 5, 7, 8 }; // the plain M9, karambit, butterfly, spinner and sword that the skins go on
+	static readonly int[] Models = { 1, 4, 5, 7, 8 };
 	static readonly string[] Blades = { "arm_m9b", "arm_karb", "arm_bfl" };
 	readonly Dictionary<MeshRenderer, Material[]> plain = new Dictionary<MeshRenderer, Material[]>();
 	readonly Vector3 homeAt;
@@ -76,7 +74,7 @@ public class Run2Arms
 	Run2Arms(Transform t)
 	{
 		root = t;
-		hold = new GameObject("Run2 hold").transform; // stays at the camera, only squeezed for the sword
+		hold = new GameObject("Run2 hold").transform;
 		hold.SetParent(t.parent, false);
 		t.SetParent(hold, false);
 		eye = hold.GetComponentInParent<Camera>();
@@ -97,6 +95,26 @@ public class Run2Arms
 		foreach (var r in t.GetComponentsInChildren<MeshRenderer>(true))
 			if (r.name.StartsWith("knife")) knives.Add(new KeyValuePair<int, GameObject>(r.name[5] - '0', r.gameObject));
 		sword = Run2Sword.Make(t);
+	}
+
+	public static readonly string[] Gloves = { "Delta Force", "Mercenary", "Military", "North", "Swat", "Bhopool", "Bluestar", "Joke", "Crown", "Fairy" };
+	int worn;
+	Material[] sleeves;
+	Material dyed;
+
+	public void Wear(int glove)
+	{
+		if (glove == worn) return;
+		worn = glove;
+		var skin = root.GetComponentInChildren<SkinnedMeshRenderer>(true);
+		if (skin == null) return;
+		if (sleeves == null) sleeves = skin.sharedMaterials;
+		var cloth = glove > 0 ? Resources.Load<Texture2D>("Run2/gloves/glove" + glove) : null;
+		if (dyed != null) Object.Destroy(dyed);
+		dyed = cloth != null ? new Material(sleeves[0]) { mainTexture = cloth } : null;
+		var now = (Material[])sleeves.Clone();
+		if (dyed != null) for (int i = 0; i < now.Length; i++) now[i] = dyed;
+		skin.sharedMaterials = now;
 	}
 
 	public bool Inspecting { get { return clip > 0 || family == 4 && sword.Busy; } }
@@ -134,14 +152,13 @@ public class Run2Arms
 
 	public void Inspect(int which)
 	{
-		if (family == 3) return; // a spinner just spins
+		if (family == 3) return;
 		if (family == 4) { sword.Start(2 + which % 2); return; }
 		clip = 1 + which % 2;
 		time = 0f;
 		StartBlend();
 	}
 
-	// one slash; the next one comes from the other side
 	public void Swing()
 	{
 		if (family == 4) { sword.Swing(); return; }
@@ -154,8 +171,8 @@ public class Run2Arms
 		StartBlend();
 	}
 
-	static readonly float[] SwingAt = { 0f, .07f, .19f, .27f, .46f }; // still, wound up, through, held, back
-	static readonly Vector3[] SwingTurn = { Vector3.zero, new Vector3(-9f, 9f, -10f), new Vector3(3f, -24f, 24f), new Vector3(5f, -27f, 27f), Vector3.zero }; // down, right, roll
+	static readonly float[] SwingAt = { 0f, .07f, .19f, .27f, .46f };
+	static readonly Vector3[] SwingTurn = { Vector3.zero, new Vector3(-9f, 9f, -10f), new Vector3(3f, -24f, 24f), new Vector3(5f, -27f, 27f), Vector3.zero };
 	static readonly float[] SwingBend = { 0f, 8f, -12f, -14f, 0f };
 
 	void Slash(float dt)
@@ -235,40 +252,38 @@ public class Run2Arms
 		if (family == 4)
 		{
 			sword.Step(dt, move, turn);
-			// squeezed in depth, a wide view shows the very same picture as a 60 degree one: no long stretched arms
+
 			if (eye != null) hold.localScale = new Vector3(1f, 1f, Mathf.Tan(30f * Mathf.Deg2Rad) / Mathf.Tan(eye.fieldOfView * .5f * Mathf.Deg2Rad));
 		}
 		else Slash(dt);
 	}
 }
 
-// A two-handed sword: the sword is moved, and both arms reach for its grip.
 public class Run2Sword
 {
 	class Side
 	{
 		public Transform shoulder, elbow, roll, hand;
-		public Vector3 grip, blade, back; // seen from the hand: middle of the fist, which way the blade leaves it, where the forearm is
+		public Vector3 grip, blade, back;
 		public float out_;
 	}
 
-	// place, then lean in degrees (forward, sideways, right is minus), then the turn about its own length
 	struct Key
 	{
 		public float t;
 		public Vector3 at, lean;
-		public float spin, loose; // loose: 0 holding still, 1 swinging, when the arms follow from below
+		public float spin, loose;
 		public Key(float t, float x, float y, float z, float forward, float yaw, float roll, float spin = 0f) { this.t = t; at = new Vector3(x, y, z); lean = new Vector3(forward, yaw, roll); this.spin = spin; loose = 1f; }
 	}
 
-	public static Vector3 RightArm = new Vector3(.25f, -.6f, -.8f), LeftArm = new Vector3(-.35f, -.65f, -.7f); // from the fist to the elbow
-	public static Vector3 RightSide = new Vector3(.94f, 0f, -.34f), LeftSide = new Vector3(-.8f, 0f, .5f); // where each wrist sits around the grip, seen along the sword, so a hand never slips round it
-	public static float Bend = 55f; // the most a wrist bends, in degrees
+	public static Vector3 RightArm = new Vector3(.25f, -.6f, -.8f), LeftArm = new Vector3(-.35f, -.65f, -.7f);
+	public static Vector3 RightSide = new Vector3(.94f, 0f, -.34f), LeftSide = new Vector3(-.8f, 0f, .5f);
+	public static float Bend = 55f;
 
-	public static float HighFist = .045f, LowFist = -.055f; // along the grip, from the sword's own middle point
+	public static float HighFist = .045f, LowFist = -.055f;
 
 	static readonly Vector3 Still = new Vector3(.15f, -.245f, .58f), StillLean = new Vector3(38f, 0f, -32f);
-	const float Edge = 74f; // at rest the edge points forward with some of the flat showing; a cut turns the flat up so the edge leads
+	const float Edge = 74f;
 	static Key Rest(float t, float spin = Edge) { return new Key(t, Still.x, Still.y, Still.z, StillLean.x, StillLean.y, StillLean.z, spin) { loose = 0f }; }
 
 	static readonly Key[][] Moves =
@@ -281,7 +296,7 @@ public class Run2Sword
 
 	Transform root, sword;
 	Side right, left;
-	Transform[] fingers, others; // right, left
+	Transform[] fingers, others;
 	Quaternion[] tuned;
 	Quaternion handTuned;
 	int move = -1;
@@ -319,7 +334,6 @@ public class Run2Sword
 		foreach (var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true)) if (System.Array.IndexOf(r.bones, right.hand) >= 0) skin = r;
 		if (skin == null || right.hand == null || left.hand == null) return false;
 
-		// the arms were made in a pose that is the same on both sides, which tells how the left bones sit against the right ones
 		var rest = new Dictionary<Transform, Quaternion>();
 		var binds = skin.sharedMesh.bindposes;
 		for (int i = 0; i < skin.bones.Length; i++) if (skin.bones[i] != null) rest[skin.bones[i]] = binds[i].inverse.rotation;
@@ -346,7 +360,6 @@ public class Run2Sword
 		return s;
 	}
 
-	// how the fist holds the M9 it was animated with
 	bool Fist()
 	{
 		Vector3 blade = Vector3.zero, handle = Vector3.zero;
@@ -364,7 +377,7 @@ public class Run2Sword
 		right.blade = (unturn * (blade - handle)).normalized;
 		Transform index = null, pinky = null;
 		foreach (var f in fingers) { if (f.name.EndsWith("HandIndex1")) index = f; if (f.name.EndsWith("HandPinky1")) pinky = f; }
-		if (index != null && pinky != null && Vector3.Dot(unturn * (index.position - pinky.position), right.blade) < 0f) right.blade = -right.blade; // a sword comes out at the thumb
+		if (index != null && pinky != null && Vector3.Dot(unturn * (index.position - pinky.position), right.blade) < 0f) right.blade = -right.blade;
 		right.back = unturn * (right.elbow.position - hand.position);
 		var over = Quaternion.Inverse(handTuned);
 		left.grip = over * Flip(right.grip);
@@ -376,7 +389,7 @@ public class Run2Sword
 	public void Step(float dt, Vector3 shift, Quaternion turn)
 	{
 		if (!Fist()) return;
-		for (int i = 0; i < fingers.Length; i++) // the left hand closes just as the right one does
+		for (int i = 0; i < fingers.Length; i++)
 			others[i].rotation = left.hand.rotation * Quaternion.Inverse(handTuned) * Flip(Quaternion.Inverse(right.hand.rotation) * fingers[i].rotation) * tuned[i];
 
 		var now = Rest(0f);
@@ -405,7 +418,6 @@ public class Run2Sword
 		Reach(left, at + along * LowFist, along, pose, view, now.loose);
 	}
 
-	// The fist goes on the grip, the forearm leaves it nearly straight, and the shoulder follows: it is out of sight.
 	static void Reach(Side s, Vector3 grip, Vector3 along, Quaternion pose, Transform view, float loose)
 	{
 		Vector3 want = view.TransformDirection(s.out_ > 0f ? RightArm : LeftArm).normalized;
@@ -421,7 +433,6 @@ public class Run2Sword
 		s.shoulder.position = shoulder;
 		s.elbow.rotation = Quaternion.FromToRotation(s.hand.position - s.elbow.position, wrist - s.elbow.position) * s.elbow.rotation;
 
-		// share the twist of the wrist out along the forearm
 		var axis = (wrist - s.elbow.position).normalized;
 		var d = turn * Quaternion.Inverse(s.hand.rotation);
 		float twist = Mathf.DeltaAngle(0f, 2f * Mathf.Rad2Deg * Mathf.Atan2(Vector3.Dot(new Vector3(d.x, d.y, d.z), axis), d.w));

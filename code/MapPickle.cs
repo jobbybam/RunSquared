@@ -4,20 +4,17 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
-// Reads the converted Bhop Pro maps (.m), which are Python pickles holding numpy arrays.
-// Data only: a pickle can name code to run, and here every name except the few numpy ones below is refused.
 public static class MapPickle
 {
 	public class Global { public string Name; }
 
 	public class DType { public char Kind; public int Size; }
 
-	// any numpy array, as numbers
 	public class Array
 	{
 		public int[] Shape = new int[0];
 		public double[] Data = new double[0];
-		public string[] Text; // only for arrays of words
+		public string[] Text;
 
 		public int Rows { get { return Shape.Length == 0 ? 0 : Shape[0]; } }
 
@@ -26,7 +23,6 @@ public static class MapPickle
 		public double this[int r, int c] { get { return Data[r * Cols + c]; } }
 	}
 
-	// a tuple used as a dictionary key has to compare by value
 	public class Tuple : List<object>
 	{
 		public Tuple(IEnumerable<object> items) : base(items) { }
@@ -49,7 +45,6 @@ public static class MapPickle
 
 	static readonly object Mark = new object();
 
-	// my own plain format, for the maps converted on this PC
 	static object Plain(byte[] b, ref int p)
 	{
 		char k = (char)b[p++];
@@ -104,8 +99,8 @@ public static class MapPickle
 			byte op = b[p++];
 			switch (op)
 			{
-			case 0x80: p++; break;                                             // protocol
-			case 0x95: p += 8; break;                                          // frame
+			case 0x80: p++; break;
+			case 0x95: p += 8; break;
 			case (byte)'.': return Pop(stack);
 			case (byte)'(': stack.Add(Mark); break;
 			case (byte)'0': Pop(stack); break;
@@ -147,7 +142,7 @@ public static class MapPickle
 			case (byte)'j': stack.Add(memo[BitConverter.ToInt32(b, p)]); p += 4; break;
 			case (byte)'}': stack.Add(new Dictionary<object, object>()); break;
 			case (byte)']': stack.Add(new List<object>()); break;
-			case 0x8f: stack.Add(new List<object>()); break;                    // set, kept as a list
+			case 0x8f: stack.Add(new List<object>()); break;
 			case (byte)')': stack.Add(new Tuple(new object[0])); break;
 			case 0x85: { var a = Pop(stack); stack.Add(new Tuple(new[] { a })); break; }
 			case 0x86: { var y = Pop(stack); var x = Pop(stack); stack.Add(new Tuple(new[] { x, y })); break; }
@@ -235,14 +230,14 @@ public static class MapPickle
 	static void SetState(object o, object state)
 	{
 		var arr = o as Array;
-		if (arr == null) return; // dtype: byte order, already little
+		if (arr == null) return;
 		var s = (Tuple)state;
 		arr.Shape = Ints((Tuple)s[1]);
 		var type = (DType)s[2];
 		if (type.Kind == 'U') { arr.Text = Words(type, (byte[])s[4]); return; }
 		arr.Data = Numbers(type, (byte[])s[4]);
 		if (!(s[3] is bool && (bool)s[3]) || arr.Shape.Length != 2) return;
-		int r = arr.Shape[0], c = arr.Shape[1]; // stored by column
+		int r = arr.Shape[0], c = arr.Shape[1];
 		var d = new double[arr.Data.Length];
 		for (int i = 0; i < r; i++) for (int j = 0; j < c; j++) d[i * c + j] = arr.Data[j * r + i];
 		arr.Data = d;

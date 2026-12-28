@@ -1,7 +1,5 @@
 using UnityEngine;
 
-// Bhop Pro's own levels. Every new block you touch gives points, more the faster you are going;
-// your total points and the number of runs you have played decide the rank.
 public static class Run2Level
 {
 	static readonly string[] Names =
@@ -16,7 +14,7 @@ public static class Run2Level
 
 	public static int RunPoints { get; private set; }
 
-	public static int LastPoints { get; private set; } // of the run that just ended
+	public static int LastPoints { get; private set; }
 
 	public static int Points { get { return PlayerPrefs.GetInt("run2_level_points", 0); } }
 
@@ -48,7 +46,7 @@ public static class Run2Level
 		last = null;
 	}
 
-	public static float Worth = 1f; // casual on Easy counts for less
+	public static float Worth = 1f;
 
 	public static void Land(Run2Zone block, float speed)
 	{
@@ -57,7 +55,6 @@ public static class Run2Level
 		RunPoints += Mathf.RoundToInt(Mathf.RoundToInt(speed) * block.points * Worth);
 	}
 
-	// a run is over, by a fall or at the finish
 	public static void Ended()
 	{
 		int before = Rank;
@@ -70,8 +67,6 @@ public static class Run2Level
 		Run2Settings.Say("New rank: " + Names[now]);
 		Run2Online.RankChanged();
 	}
-
-	// ---- Bhop Pro's pictures
 
 	static readonly Sprite[] badges = new Sprite[19], faces = new Sprite[35];
 

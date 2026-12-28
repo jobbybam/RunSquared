@@ -6,10 +6,9 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.Networking;
 
-// Your own music files, added to the end of the radio playlist.
 public class Run2Songs : MonoBehaviour
 {
-	static readonly Dictionary<string, Sound> songs = new Dictionary<string, Sound>(); // by file
+	static readonly Dictionary<string, Sound> songs = new Dictionary<string, Sound>();
 	static Run2Songs me;
 	bool busy;
 
@@ -55,7 +54,7 @@ public class Run2Songs : MonoBehaviour
 			var type = end == ".mp3" ? AudioType.MPEG : end == ".ogg" ? AudioType.OGGVORBIS : AudioType.WAV;
 			using (var ask = UnityWebRequestMultimedia.GetAudioClip(new Uri(f).AbsoluteUri, type))
 			{
-				((DownloadHandlerAudioClip)ask.downloadHandler).compressed = type != AudioType.WAV; // stays small in memory
+				((DownloadHandlerAudioClip)ask.downloadHandler).compressed = type != AudioType.WAV;
 				yield return ask.SendWebRequest();
 				AudioClip clip = null;
 				if (ask.result == UnityWebRequest.Result.Success) try { clip = DownloadHandlerAudioClip.GetContent(ask); } catch (Exception e) { Debug.LogWarning("[RUN2] " + e.Message); }
@@ -74,7 +73,6 @@ public class Run2Songs : MonoBehaviour
 		done();
 	}
 
-	// puts them in the radio; also called when a new scene brings the radio up
 	public static void Join()
 	{
 		var r = RadioSystem.i;

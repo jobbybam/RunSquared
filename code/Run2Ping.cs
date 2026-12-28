@@ -2,13 +2,12 @@ using System.Threading;
 using UnityEngine;
 using WebSocketSharp;
 
-// The real round trip to the game server you are on, timed with the connection's own ping message.
 public class Run2Ping : MonoBehaviour
 {
 	static volatile int ms = -1;
 
 	volatile bool busy;
-	volatile bool missed; // a late answer to the last one must not count as a quick answer to the next
+	volatile bool missed;
 	float next;
 	WebSocket was;
 	GameNetwork net;

@@ -4,7 +4,6 @@ using System.Text;
 using TMPro;
 using UnityEngine;
 
-// Coloured names and Bhop Pro bodies for the players and ghosts around you. Only you can see these.
 public class Run2Players : MonoBehaviour
 {
 	class Person
@@ -31,12 +30,9 @@ public class Run2Players : MonoBehaviour
 		new Color32(23, 224, 237, 255), new Color32(77, 141, 255, 255), new Color32(164, 92, 255, 255), new Color32(255, 92, 200, 255)
 	};
 
-	// Tells other Run2 players that you are one. It sits in the effect field.
-	// A 0 in front of the effect number: everyone else still reads the same number.
 	public static string Mark { get { return MarkFor(Run2Look.Effect); } }
 	public static string MarkFor(int effect) { return "playereffect-" + (Run2Look.ShareRun2 ? "0" + effect : effect > 0 ? "" + effect : ""); }
-	// The level you chose to show, for other Run2 players only. The servers' own level fields always carry the real one.
-	// It goes out under its own name, and in the cape field when no cape is on, which the normal games skip when it is not a number.
+
 	const string LevelSign = "run2lv";
 	public static int Shared(bool bhop) { return !Run2Look.ShareRun2 ? 0 : bhop ? Run2Look.BhopRank : Run2Look.ProLevel; }
 	public static string CapeFor(int cape, int level) { return "cape-" + (cape > 0 ? "" + cape : level > 0 ? LevelSign + level : ""); }
@@ -95,20 +91,20 @@ public class Run2Players : MonoBehaviour
 	static void Dress(Person p)
 	{
 		if (p.ybot == null) return;
-		if (!Run2Maps.Active || p.soldier != null) return; // soldiers on Bhop Pro maps, the robot on Run Pro
+		if (!Run2Maps.Active || p.soldier != null) return;
 		foreach (var r in p.robot) r.SetActive(false);
-		p.soldier = Make(p);
+		p.soldier = Soldier(p.ybot);
 	}
 
-	static SkinnedMeshRenderer Make(Person p)
+	public static SkinnedMeshRenderer Soldier(Transform ybot)
 	{
 		if (bones == null)
 			bones = Resources.Load<TextAsset>("Run2/bones").text.Split('\n').Select(l => l.Trim().Split('=')).Where(l => l.Length == 2).ToDictionary(l => l[0], l => l[1].Split(','));
 		const string name = "body_Soldier";
 		var all = new Dictionary<string, Transform>();
-		foreach (var t in p.ybot.Find("Armature").GetComponentsInChildren<Transform>(true)) all[t.name] = t;
-		var go = new GameObject(name) { layer = p.ybot.gameObject.layer };
-		go.transform.SetParent(p.ybot, false);
+		foreach (var t in ybot.Find("Armature").GetComponentsInChildren<Transform>(true)) all[t.name] = t;
+		var go = new GameObject(name) { layer = ybot.gameObject.layer };
+		go.transform.SetParent(ybot, false);
 		var r = go.AddComponent<SkinnedMeshRenderer>();
 		r.sharedMesh = Resources.Load<Mesh>("Run2/mesh/" + name);
 		r.bones = bones[name].Select(b => all[b]).ToArray();
@@ -119,34 +115,25 @@ public class Run2Players : MonoBehaviour
 		return r;
 	}
 
-	// ---- what Bhop Pro says they have on
-
 	static void Wear(Person p)
 	{
 		if (p.net == null && !p.Mine || p.ybot == null || !Run2Maps.Active) return;
 		var o = p.Mine ? null : Run2Online.Of(p.net);
 		if (o == null && !p.Mine) return;
-		int cape = p.Mine ? Run2Look.Cape : o.cape, effect = p.Mine ? Run2Look.Effect : o.effect; // your ghost wears what you do
+		int cape = p.Mine ? Run2Look.Cape : o.cape, effect = p.Mine ? Run2Look.Effect : o.effect;
 		var hips = p.ybot.Find("Armature/mixamorig:Hips");
 		if (hips == null) return;
 		if (cape != p.cape)
 		{
 			p.cape = cape;
 			if (p.capeOn != null) Destroy(p.capeOn);
-			var mesh = Resources.Load<Mesh>("Run2/capes/mesh");
-			var cloth = p.cape == 0 ? null : Resources.Load<Texture2D>("Run2/capes/" + p.cape % 18);
-			if (cloth != null && mesh != null)
-			{
-				p.capeOn = Attach("cape", hips, new Vector3(.05f, .185f, .057f), new Quaternion(.668f, .668f, .233f, -.233f), .3f);
-				p.capeOn.AddComponent<MeshFilter>().sharedMesh = mesh;
-				p.capeOn.AddComponent<MeshRenderer>().sharedMaterial = new Material(Shader.Find("Run2/TwoSided")) { mainTexture = cloth };
-			}
+			p.capeOn = Cloak(hips, cape);
 		}
 		if (effect != p.effect)
 		{
 			p.effect = effect;
 			if (p.effectOn != null) Destroy(p.effectOn);
-			if (p.effect <= Pictures.Length) p.effectOn = Sparkle(hips, p.effect - 1);
+			p.effectOn = Sparkle(hips, p.effect - 1);
 		}
 		if (o != null && o.rank != p.rank && p.net.txtNick != null)
 		{
@@ -156,7 +143,7 @@ public class Run2Players : MonoBehaviour
 				var label = p.net.txtNick.transform;
 				p.badge = new GameObject("rank").AddComponent<SpriteRenderer>();
 				p.badge.transform.SetParent(label, false);
-				if (p.net.mpLevelImage != null) p.net.mpLevelImage.enabled = false; // Run Pro's own level
+				if (p.net.mpLevelImage != null) p.net.mpLevelImage.enabled = false;
 				if (p.net.mpLevelText != null) p.net.mpLevelText.enabled = false;
 			}
 			p.badge.sprite = Run2Level.Badge(p.rank);
@@ -166,7 +153,6 @@ public class Run2Players : MonoBehaviour
 		}
 	}
 
-	// the R2 icon after the name (Run Pro has the level in front)
 	static void Icon(Person p)
 	{
 		if (p.net == null || p.net.txtNick == null) return;
@@ -185,6 +171,17 @@ public class Run2Players : MonoBehaviour
 		p.icon.transform.localPosition = new Vector3(words.max.x + high * .7f, words.center.y, 0f);
 	}
 
+	public static GameObject Cloak(Transform hips, int n)
+	{
+		var mesh = Resources.Load<Mesh>("Run2/capes/mesh");
+		var cloth = n == 0 ? null : Resources.Load<Texture2D>("Run2/capes/" + n % 18);
+		if (cloth == null || mesh == null) return null;
+		var go = Attach("cape", hips, new Vector3(.05f, .185f, .057f), new Quaternion(.668f, .668f, .233f, -.233f), .3f);
+		go.AddComponent<MeshFilter>().sharedMesh = mesh;
+		go.AddComponent<MeshRenderer>().sharedMaterial = new Material(Shader.Find("Run2/TwoSided")) { mainTexture = cloth };
+		return go;
+	}
+
 	static GameObject Attach(string name, Transform on, Vector3 at, Quaternion turn, float size)
 	{
 		var go = new GameObject(name) { layer = on.gameObject.layer };
@@ -196,17 +193,16 @@ public class Run2Players : MonoBehaviour
 	}
 
 	public static readonly string[] Pictures = { "candle", "feather", "heart", "star", "bubble_soap", "lightning_improved_3x3" };
-	static readonly Color[,] Tints = // Bhop Pro's own, from one to the other
+	static readonly Color[,] Tints =
 	{
 		{ new Color(.44f, .6f, .22f), new Color(.37f, .76f, .31f) }, { Color.white, Color.white }, { new Color(1f, 0f, .93f), new Color(1f, 0f, .93f) },
 		{ new Color(1f, .89f, 0f), new Color(1f, .89f, 0f) }, { new Color(.94f, .58f, 1f), new Color(.41f, 1f, 1f) }, { Color.white, Color.white }
 	};
 	public static readonly int[] Tiles = { 3, 2, 1, 1, 1, 3 };
 
-	// Bhop Pro's player effects: leaves, feathers, hearts, stars, bubbles, lightning
-	static GameObject Sparkle(Transform hips, int n)
+	public static GameObject Sparkle(Transform hips, int n)
 	{
-		if (n < 0) return null;
+		if (n < 0 || n >= Pictures.Length) return null;
 		var go = Attach("effect", hips, new Vector3(0f, -.567f, 0f), Quaternion.identity, 1f);
 		var ps = go.AddComponent<ParticleSystem>();
 		ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);

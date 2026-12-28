@@ -2,16 +2,15 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Movable on-screen parts: timer, FPS, speed, keys, ping.
 [DefaultExecutionOrder(200)]
 public class Run2Hud : MonoBehaviour
 {
 	class Part
 	{
 		public string path, key;
-		public Vector2 home; // where it sits by default, as a part of the screen (drawn parts only)
+		public Vector2 home;
 		public Vector2 at = -Vector2.one;
-		public Vector2 wide = new Vector2(150f, 44f); // drawn parts only
+		public Vector2 wide = new Vector2(150f, 44f);
 		public int size = 1, colour;
 		public bool hidden;
 		public RectTransform[] rects;
@@ -107,7 +106,7 @@ public class Run2Hud : MonoBehaviour
 		return true;
 	}
 
-	static Rect ScreenRect(RectTransform r) // top-left origin, pixels
+	static Rect ScreenRect(RectTransform r)
 	{
 		var c = new Vector3[4];
 		r.GetWorldCorners(c);
@@ -177,10 +176,10 @@ public class Run2Hud : MonoBehaviour
 	void OnGUI()
 	{
 		if (SceneManager.GetActiveScene().name != "GameScene") return;
-		GUI.depth = 10; // behind the panel
+		GUI.depth = 10;
 		float k = Mathf.Max(1f, Screen.height / 720f);
 		bool editing = Editing && Run2Settings.Open;
-		if (Run2Spectate.On || !editing && (Run2Loading.On || Run2Settings.Open || pause != null && pause.isActiveAndEnabled || board != null && board.isActiveAndEnabled || Run2Board.On)) return; // not on top of menus
+		if (Run2Spectate.On || !editing && (Run2Loading.On || Run2Settings.Open || pause != null && pause.isActiveAndEnabled || board != null && board.isActiveAndEnabled || Run2Board.On)) return;
 		if (!parts[1].hidden && (Run2Look.FpsCounter || editing)) Text(parts[1], k, fps + " FPS", Color.white, 16);
 		if (!parts[4].hidden && (Run2Look.Ping || editing)) Text(parts[4], k, Run2Ping.Words, Color.white, 16);
 		if (!parts[3].hidden && (Run2Look.Keystrokes || editing) && Event.current.type == EventType.Repaint) Keys(parts[3], k);

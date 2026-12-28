@@ -4,7 +4,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// The loading screen of a Bhop Pro map: its picture, name and goal.
 public class Run2Loading : MonoBehaviour
 {
 	static readonly Vector2 Mid = new Vector2(.5f, .5f);
@@ -44,7 +43,7 @@ public class Run2Loading : MonoBehaviour
 			near.texture = picture;
 		}
 		string shown = map, goal = "";
-		string goals = Path.Combine(Application.streamingAssetsPath, "bhop", "goals.txt"); // map, goal in seconds, name to show
+		string goals = Path.Combine(Application.streamingAssetsPath, "bhop", "goals.txt");
 		if (File.Exists(goals)) foreach (var l in File.ReadAllLines(goals)) { var p = l.Split('\t'); if (p.Length == 3 && p[0] == map) { goal = "Goal " + p[1] + " s"; shown = p[2]; } }
 		string best = Run2Maps.Best(map);
 		var name = Run2Menu.Words(Run2Menu.Rect("name", root, Mid, Mid, new Vector2(0f, -190f), new Vector2(1600f, 100f), Mid), Run2Settings.Nice(shown).Replace('-', ' ').ToUpperInvariant(), 72, TextAnchor.MiddleCenter, Color.white);
@@ -63,9 +62,9 @@ public class Run2Loading : MonoBehaviour
 	IEnumerator Load()
 	{
 		yield return null;
-		yield return null; // the screen is up before the work starts
+		yield return null;
 		SceneManager.LoadScene("GameScene");
-		for (int i = 0; i < 4; i++) yield return null; // the map is built in the first ones
+		for (int i = 0; i < 4; i++) yield return null;
 		Destroy(gameObject);
 	}
 

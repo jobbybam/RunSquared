@@ -11,9 +11,6 @@ using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
 using WebSocketSharp;
 
-// Rooms, other players, text chat and finish times on begma's real Bhop Pro servers, for the Bhop Pro maps only.
-// It says it is the Run2 PC version, and sends only real positions and times it measured.
-// If the server says no, it stops: nothing here tries to get around a refusal.
 public class Run2Online : MonoBehaviour
 {
 	const string Version = "2.8.4-run2pc";
@@ -36,7 +33,7 @@ public class Run2Online : MonoBehaviour
 	GameNetwork ui;
 	Transform player;
 	string map, room, myId, refused, server;
-	static string wantServer, wantAddress; // set when joining by room ID
+	static string wantServer, wantAddress;
 	string meta = "";
 	bool joined, full;
 	float nextMove, nextCheck, nextInfo, lastChat, lastFinish = -9f;
@@ -45,11 +42,9 @@ public class Run2Online : MonoBehaviour
 
 	public class Score { public string nick, time, demo; public float seconds; }
 
-	// this room's leaderboard, as the server sent it, fastest first
 	public static readonly List<Score> Scores = new List<Score>();
 	public static int ScoresVersion { get; private set; }
 
-	// your own place on this map, as the server sent it
 	public static int Place { get; private set; }
 
 	public static Person Of(NetworkPlayerMp body) { return me == null ? null : me.people.Values.FirstOrDefault(p => p.body == body); }
@@ -58,17 +53,14 @@ public class Run2Online : MonoBehaviour
 
 	public static bool Joined { get { return me != null && me.joined; } }
 
-	// everyone in the room, you first: name and picture number
 	public static IEnumerable<KeyValuePair<string, int>> Faces { get { return me == null ? new KeyValuePair<string, int>[0] : new[] { new KeyValuePair<string, int>(me.Nick, 0) }.Concat(me.people.Values.Where(p => !string.IsNullOrEmpty(p.nick)).Select(p => new KeyValuePair<string, int>(p.nick, p.avatar))); } }
 
 	public static string Status { get; private set; }
 
-	// the number others can type to join the room you are in
 	public static string RoomId { get; private set; }
 
-	public static bool Wanted = true; // only my tests switch this
+	public static bool Wanted = true;
 
-	// in a Bhop Pro map
 	public static bool Session { get { return Wanted && Run2Maps.Active; } }
 
 	void Awake()
@@ -103,7 +95,7 @@ public class Run2Online : MonoBehaviour
 		if (link == null || !joined) return;
 		Names();
 		if (Time.unscaledTime >= nextMove) { nextMove = Time.unscaledTime + .05f; SendMove(false); }
-		if (toldNick != null && (toldNick != Nick || toldWear != Wear && Time.unscaledTime >= toldAt + 2f) && !Run2Settings.Typing && Time.unscaledTime >= lastChat + 1f) SendInfo(); // you changed your name or what you wear
+		if (toldNick != null && (toldNick != Nick || toldWear != Wear && Time.unscaledTime >= toldAt + 2f) && !Run2Settings.Typing && Time.unscaledTime >= lastChat + 1f) SendInfo();
 		if (Time.unscaledTime >= nextInfo) { nextInfo = float.MaxValue; SendInfo(); }
 		if (Time.unscaledTime >= nextCheck) { nextCheck = Time.unscaledTime + 15f; SendCheck(); }
 	}
@@ -128,9 +120,6 @@ public class Run2Online : MonoBehaviour
 		people.Clear();
 	}
 
-	// ---- finding a room and joining it
-
-	// Bhop Pro's own room names, like Speedrun-Mood, Parkour-SurfNeon, Kz-Hex
 	public static string RoomName(string name)
 	{
 		int kind = Enumerable.Range(0, Run2Maps.Kinds.Length).FirstOrDefault(k => Run2Maps.List(k).Contains(name));
@@ -142,11 +131,9 @@ public class Run2Online : MonoBehaviour
 				var c = l.Split('\t');
 				if (c.Length > 2 && c[0] == name) shown = c[2].Trim();
 			}
-		if (kind == 5) shown = shown.Replace("Easy", "-Easy").Replace("Normal", "-Normal"); // Casual-Aqua-Easy
+		if (kind == 5) shown = shown.Replace("Easy", "-Easy").Replace("Normal", "-Normal");
 		return new[] { "Speedrun-", "Kz-", "Parkour-", "Parkour-", "Parkour-", "Casual-" }[kind] + shown;
 	}
-
-	// ---- joining one exact room by its number
 
 	public static void JoinRoom(string id)
 	{
@@ -196,7 +183,7 @@ public class Run2Online : MonoBehaviour
 		player = fpc != null ? fpc.transform : null;
 
 		int lost = 0;
-		string[] last = null; // the server you were just on: go back there first after a dropped line
+		string[] last = null;
 		while (refused == null)
 		{
 			var servers = new List<string[]>();
@@ -238,7 +225,7 @@ public class Run2Online : MonoBehaviour
 				if (was) break;
 			}
 			if (exact != null && full) { Finish("That room is full"); yield break; }
-			if (was && Time.unscaledTime - since > 60f) lost = 0; // it had been working well
+			if (was && Time.unscaledTime - since > 60f) lost = 0;
 			if (++lost >= 4) { Finish(was ? "Lost the connection to Bhop Pro" : "Could not join a Bhop Pro room"); yield break; }
 			Status = was ? "Connection lost, trying again..." : "Could not join, trying again...";
 			yield return new WaitForSecondsRealtime(was && lost == 1 ? 1f : 5f);
@@ -250,8 +237,6 @@ public class Run2Online : MonoBehaviour
 		Status = why;
 		Run2Settings.Say(why);
 	}
-
-	// ---- what the server says
 
 	void Hear(string line)
 	{
@@ -298,7 +283,7 @@ public class Run2Online : MonoBehaviour
 				break;
 			case "dc":
 				string why = Clean(Str(d, "msg"), 100);
-				if (why == "ROOM_FULL") full = true; // the next server may have space, as in Bhop Pro itself
+				if (why == "ROOM_FULL") full = true;
 				else refused = why == "" ? "no reason given" : why;
 				break;
 		}
@@ -320,7 +305,7 @@ public class Run2Online : MonoBehaviour
 		ScoresVersion++;
 	}
 
-	static float Seconds(string s) // 01:23.456
+	static float Seconds(string s)
 	{
 		float sum = 0f, v;
 		if (s.IndexOf(':') < 0) return 0f;
@@ -383,7 +368,7 @@ public class Run2Online : MonoBehaviour
 		}
 	}
 
-	static int Part(string s) // cape-5
+	static int Part(string s)
 	{
 		int n;
 		return int.TryParse(s.Substring(s.LastIndexOf('-') + 1), out n) && n > 0 ? n : 0;
@@ -393,7 +378,7 @@ public class Run2Online : MonoBehaviour
 	{
 		foreach (var p in people.Values)
 		{
-			if (p.named || p.body == null || string.IsNullOrEmpty(p.nick) || Time.frameCount < p.born + 2) continue; // its own Start hides the label first
+			if (p.named || p.body == null || string.IsNullOrEmpty(p.nick) || Time.frameCount < p.born + 2) continue;
 			p.named = true;
 			p.body.run2 = p.run2;
 			p.body.CanvasAyarla(p.nick, p.rank.ToString(), p.rank, 0);
@@ -415,8 +400,6 @@ public class Run2Online : MonoBehaviour
 		people.Remove(id);
 	}
 
-	// ---- what we send
-
 	void SendJoin()
 	{
 		link.Send("joinroom", "{\"room\":" + Q(room) + ",\"v\":" + Q(Version) + ",\"c\":0,\"guid\":" + Q(Guid) + ",\"guidsub\":" + Q(Guid.Substring(0, 12)) + ",\"ignoreMapLimits\":false}");
@@ -424,17 +407,16 @@ public class Run2Online : MonoBehaviour
 
 	public static void MarkChanged()
 	{
-		if (Run2Maps.Active) return; // sent by itself, a moment later
+		if (Run2Maps.Active) return;
 		var net = FindObjectOfType<GameNetwork>();
 		if (net != null) net.SendPlayerInfo();
 	}
 
 	public static void RankChanged() { if (me != null && me.joined) me.SendInfo(); }
 
-	// A clean finish, with only what was really measured.
 	public static void SendFinish(int ms, int points, Vector3 at)
 	{
-		if (Run2Maps.Current == "Graybox") return; // Bhop Pro has its finish switched off, so this one only counts here
+		if (Run2Maps.Current == "Graybox") return;
 		if (me == null || !me.joined || me.link == null || ms < 100 || Time.unscaledTime < me.lastFinish + 1f) return;
 		me.lastFinish = Time.unscaledTime;
 		string clock = (ms / 60000).ToString("00") + ":" + (ms / 1000 % 60).ToString("00") + "." + (ms % 1000).ToString("000");
@@ -479,7 +461,6 @@ public class Run2Online : MonoBehaviour
 		link.Send("move", "{\"x\":" + x + ",\"y\":" + y + ",\"z\":" + z + ",\"lx\":" + x + ",\"ly\":" + y + ",\"lz\":" + z + ",\"ry\":" + F(r.y) + ",\"rw\":" + F(r.w) + ",\"pr\":\"-\"}");
 	}
 
-	// True = this message was for Bhop Pro, so it must not go to Run Pro's chat.
 	public static bool Chat(string text)
 	{
 		if (!Run2Maps.Active) return false;
@@ -493,8 +474,6 @@ public class Run2Online : MonoBehaviour
 	}
 
 	string Nick { get { string n = ui != null ? ui.Run2Nick : ""; return string.IsNullOrEmpty(n) ? "Player" : n.Length > 15 ? n.Substring(0, 15) : n; } }
-
-	// ---- this PC's own player: a random id made here, plus whatever the server hands out
 
 	static string Guid
 	{
@@ -511,7 +490,7 @@ public class Run2Online : MonoBehaviour
 
 	static string Saved(string what) { return PlayerPrefs.GetString("run2_bhop_" + what, ""); }
 
-	static void Keep(JSONObject d) // never written to the log
+	static void Keep(JSONObject d)
 	{
 		if (d["result"] != null && d["result"].IsObject) d = d["result"];
 		foreach (var k in new[] { "u_key", "u_publicid", "userid" })
@@ -521,8 +500,6 @@ public class Run2Online : MonoBehaviour
 		}
 		PlayerPrefs.Save();
 	}
-
-	// ---- small helpers
 
 	static string F(float v) { return v.ToString("0.####", CultureInfo.InvariantCulture); }
 
@@ -557,13 +534,11 @@ public class Run2Online : MonoBehaviour
 		return float.IsNaN(f) || float.IsInfinity(f) || Mathf.Abs(f) > 1e6f ? or : f;
 	}
 
-	static string Clean(string s, int most) // other people's text must not carry styling
+	static string Clean(string s, int most)
 	{
 		s = s.Replace('<', '\u02c2').Replace('>', '\u02c3').Replace('\n', ' ').Replace('\r', ' ').Trim();
 		return s.Length > most ? s.Substring(0, most) : s;
 	}
-
-	// ---- the connection itself (Socket.IO), on its own threads
 
 	class Link
 	{
@@ -616,7 +591,7 @@ public class Run2Online : MonoBehaviour
 				if (m.Success) every = Mathf.Clamp(int.Parse(m.Groups[1].Value), 1000, 60000);
 				m = System.Text.RegularExpressions.Regex.Match(s, "\"pingTimeout\":(\\d+)");
 				if (m.Success) patience = Mathf.Clamp(int.Parse(m.Groups[1].Value), 1000, 120000);
-				if (s.Contains("maxPayload")) serverBeats = true; // only the newer servers say this
+				if (s.Contains("maxPayload")) serverBeats = true;
 				Raw("40");
 			}
 			else if (s[0] == '2') { serverBeats = true; Raw("3" + s.Substring(1)); }
@@ -645,7 +620,7 @@ public class Run2Online : MonoBehaviour
 						if (s == null) break;
 						ws.Send(s);
 					}
-					// newer servers send the heartbeat, and hang up on anyone who sends one back at them; an older one expects it from us
+
 					if (ready && !serverBeats && Now - lastBeat > every + Math.Min(patience / 2, 10000)) { lastBeat = Now; ws.Send("2"); }
 					if (ready && Now - heardAt > every + patience + 15000L) { Why = "nothing heard for too long"; Closed = true; }
 					wake.WaitOne(200);

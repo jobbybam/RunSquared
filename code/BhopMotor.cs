@@ -1,10 +1,6 @@
 using System.Collections;
 using UnityEngine;
 
-// Bhop Pro 2.8.4 movement, rewritten from the Run2 phone mod (rp/nat/mod.c, bhop()).
-// A real frictionless Rigidbody (ball r 0.8 + capsule r 0.5 h 1.6, mass 10) does the moving; the game's own
-// player object follows it, so jump pads, lava, checkpoints and finishes keep working.
-// The ground check is one thin ray, so block corners are not "ground" and can be surfed. That is wanted.
 public class BhopMotor : MonoBehaviour
 {
 	public struct Profile
@@ -18,7 +14,6 @@ public class BhopMotor : MonoBehaviour
 		}
 	}
 
-	// Bhop Pro's own numbers: speedrun, KZ, surf, parkour, custom parkour
 	public static readonly Profile[] Profiles =
 	{
 		new Profile(28f, .1f, 4f, 12f, .98f, .75f, 17f, 1e6f, 28f),
@@ -26,31 +21,31 @@ public class BhopMotor : MonoBehaviour
 		new Profile(16f, .1f, 5f, 9.8f, .99f, .75f, 16f, 16f, 16f),
 		new Profile(16f, .8f, 4.5f, 12f, .99f, 1f, 40f, 1e6f, 14f),
 		new Profile(16f, .8f, 4.5f, 12f, .99f, 1f, 22f, 1e6f, 14f),
-		new Profile(14f, .04f, 5f, 12f, .8f, .15f, 14f, 1e6f, 14f), // Deathrun
-		new Profile(16f, .6f, 4.5f, 12f, .97f, .5f, 30f, 1e6f, 14f, 10f, 0f) // Casual
+		new Profile(14f, .04f, 5f, 12f, .8f, .15f, 14f, 1e6f, 14f),
+		new Profile(16f, .6f, 4.5f, 12f, .97f, .5f, 30f, 1e6f, 14f, 10f, 0f)
 	};
 
 	public struct State
 	{
 		public Vector3 velocity;
-		public Vector2 facing; // view direction (x, z) of the last step
-		public float side;     // smoothed strafe key, -1..1
-		public float lift;     // jump pad push, lands on the next step
+		public Vector2 facing;
+		public float side;
+		public float lift;
 	}
 
-	public const float ShownSpeed = 51f;       // the number on screen is speed * 51
+	public const float ShownSpeed = 51f;
 	const float RunSpeed = 8.91f;
 	const float GroundRay = .805f;
-	const float BodyUp = .06f;                 // body centre above the player object
+	const float BodyUp = .06f;
 	public static float EyeOffset { get { return Active ? EyeDrop : 0f; } }
 
-	public const float EyeDrop = -.24f;               // Bhop Pro's eyes are 1.4 m up, Run Pro's 1.64 m
-	const float DegreesPerLook = 14f;          // Bhop Pro turns 14 degrees per unit of swipe at sensitivity 1.00
-	const float MouseBoost = .5f;              // a mouse turn gives half the speed of the same swipe
-	const float PhoneFrame = .01815f / .02f;   // it uses one drawn phone frame (55 a second) of swipe per 0.02 s step
+	public const float EyeDrop = -.24f;
+	const float DegreesPerLook = 14f;
+	const float MouseBoost = .5f;
+	const float PhoneFrame = .01815f / .02f;
 
 	static BhopMotor current;
-	static float turned; // degrees of view turn since the last step
+	static float turned;
 
 	FirstPersonController fpc;
 	CharacterController cc;
@@ -63,9 +58,9 @@ public class BhopMotor : MonoBehaviour
 	Vector3 lastPlaced, viewFrom;
 	float lastPushY, stepTime = -1f;
 	bool stepped, canSmooth, running, wasReset, jumpHeld;
-	int steps, padStep = -9, pad, wallLimit, wallSlow; // Bhop Pro map parts touched
+	int steps, padStep = -9, pad, pushes, wallLimit, wallSlow;
 	Collider lastPad;
-	bool free; // off SurfSki's big pad there is no up or down limit until the next thing you touch
+	bool free;
 
 	public static bool Active { get { return current != null && current.running; } }
 
@@ -82,7 +77,6 @@ public class BhopMotor : MonoBehaviour
 		current.wasReset = true;
 	}
 
-	// Called from FirstPersonController.FixedUpdate. True = Bhop Pro movement did this step.
 	public static bool Step(FirstPersonController f)
 	{
 		if (!Run2Maps.Active)
@@ -107,7 +101,7 @@ public class BhopMotor : MonoBehaviour
 			dynamicFriction = 0f, staticFriction = 0f, bounciness = 0f,
 			frictionCombine = PhysicMaterialCombine.Minimum, bounceCombine = PhysicMaterialCombine.Minimum
 		};
-		go.layer = 2; // Ignore Raycast
+		go.layer = 2;
 		var ball = go.AddComponent<SphereCollider>();
 		ball.radius = .8f;
 		var capsule = go.AddComponent<CapsuleCollider>();
@@ -118,7 +112,7 @@ public class BhopMotor : MonoBehaviour
 		var body = go.AddComponent<Rigidbody>();
 		body.mass = 10f;
 		body.drag = body.angularDrag = 0f;
-		body.useGravity = false; // each mode has its own gravity, added in Compute
+		body.useGravity = false;
 		body.freezeRotation = true;
 		body.interpolation = RigidbodyInterpolation.None;
 		body.collisionDetectionMode = CollisionDetectionMode.Discrete;
@@ -170,12 +164,12 @@ public class BhopMotor : MonoBehaviour
 		if (Run2Maps.Active && Run2Maps.StepStart(player.position))
 		{
 			ResetSpeed();
-			pad = wallLimit = wallSlow = 0;
+			pad = pushes = wallLimit = wallSlow = 0;
 			turned = 0f;
 			return;
 		}
 		Vector3 pos = player.position;
-		if ((pos - lastPlaced).sqrMagnitude > 1f) canSmooth = false; // respawn or portal
+		if ((pos - lastPlaced).sqrMagnitude > 1f) canSmooth = false;
 		Vector3 centre = pos + Vector3.up * BodyUp;
 
 		Vector3 f = player.forward;
@@ -183,7 +177,6 @@ public class BhopMotor : MonoBehaviour
 		if (f.sqrMagnitude < 1e-6f) return;
 		f.Normalize();
 
-		// a jump pad, booster or wall jump asks for upward speed through the game's own variable
 		float asked = fpc.m_MoveDir.y;
 		if (!Run2Maps.Active && asked > .5f && asked != lastPushY) state.velocity.y = asked;
 		Walls(Digital(fpc.input.direction.z));
@@ -206,7 +199,7 @@ public class BhopMotor : MonoBehaviour
 		if (ride != null) shift += ride.Moved(floor.point);
 		viewFrom = pos;
 		wasReset = false;
-		pad = 0;
+		pad = pushes = 0;
 		steps++;
 		if (rb.isKinematic) rb.isKinematic = false;
 		rb.position = centre + shift;
@@ -215,7 +208,6 @@ public class BhopMotor : MonoBehaviour
 		stepTime = Time.fixedTime;
 	}
 
-	// speed-limit and slowing walls touched in the last step
 	void Walls(float forwardKey)
 	{
 		if (wallSlow != 0)
@@ -243,7 +235,7 @@ public class BhopMotor : MonoBehaviour
 
 	void Touched(Collision c)
 	{
-		if (!Run2Maps.Active || !stepped) return; // a skipped step (respawn) must not count as touching
+		if (!Run2Maps.Active || !stepped) return;
 		var zone = c.collider.GetComponent<Run2Zone>();
 		if (zone == null) return;
 		bool close = false;
@@ -254,9 +246,10 @@ public class BhopMotor : MonoBehaviour
 		if (zone.kind == 'N') return;
 		if (zone.kind == 'J')
 		{
-			// many plain-looking blocks are pads weaker than your own jump: they only act while you hold jump
+
 			if (!jumpHeld && zone.value * .1f < Profiles[Run2Maps.Profile].jump) return;
-			if (lastPad != c.collider || steps - padStep > 1) pad = zone.value;
+
+			if (lastPad != c.collider || steps - padStep > 1 || pad != 0) { pad += zone.value; pushes++; }
 			lastPad = c.collider;
 			free = Run2Maps.Current == "SurfSki";
 			padStep = steps;
@@ -268,19 +261,18 @@ public class BhopMotor : MonoBehaviour
 
 	static bool Grounded(Vector3 centre, out RaycastHit floor)
 	{
-		// starts inside our own body, so it cannot hit it
+
 		return Physics.Raycast(centre, Vector3.down, out floor, GroundRay, ~(1 << 2), QueryTriggerInteraction.Ignore);
 	}
 
 	static float Digital(float v) { return v > .2f ? 1f : v < -.2f ? -1f : 0f; }
 
-	// One 0.02 s step in Bhop Pro's own order: read speed, limit it, then push. Returns the speed to give the body.
 	public static Vector3 Compute(Profile p, ref State s, Vector3 f, float ix, float iz, float look, bool jump, bool grounded, float dt, out Vector3 shift)
 	{
 		float ox = s.facing.x, oz = s.facing.y;
 		if (ox * ox + oz * oz < .5f) { ox = f.x; oz = f.z; }
-		float z = s.velocity.x * ox + s.velocity.z * oz; // forward
-		float x = s.velocity.x * oz - s.velocity.z * ox; // right: the speed turns with the view
+		float z = s.velocity.x * ox + s.velocity.z * oz;
+		float x = s.velocity.x * oz - s.velocity.z * ox;
 		float y = s.velocity.y;
 		float mag = Mathf.Sqrt(z * z + x * x), pushZ = 0f, pushY = 0f;
 
@@ -308,13 +300,12 @@ public class BhopMotor : MonoBehaviour
 		}
 
 		y = Mathf.Clamp(y, -p.fallLimit, p.riseLimit);
-		z = Mathf.Clamp(z, -p.maxSpeed, p.maxSpeed) + Mathf.Abs(x); // sideways speed joins forward speed: rubbing walls can beat the limit
+		z = Mathf.Clamp(z, -p.maxSpeed, p.maxSpeed) + Mathf.Abs(x);
 		float z0 = z * dt;
 		z += pushZ;
 		y += pushY + s.lift - p.gravity * dt;
 		s.lift = 0f;
 
-		// strafe keys nudge the position, they do not add speed. On the phone they need forward or back held too; here A and D also work alone
 		s.side = ix == 0f ? 0f : Mathf.Clamp(s.side + ix * p.push, -1f, 1f);
 		float nudge = s.side * .1f, along = 0f;
 		if (Mathf.Abs(nudge) > .01f)
@@ -338,13 +329,13 @@ public class BhopMotor : MonoBehaviour
 			yield return wait;
 			if (!stepped || player == null) continue;
 			stepped = false;
-			Vector3 moved = player.position - viewFrom; // by a pad or portal, during this physics step
+			Vector3 moved = player.position - viewFrom;
 			float asked = fpc.m_MoveDir.y;
 			state.velocity = wasReset ? Vector3.zero : rb.velocity;
 			if (!Run2Maps.Active && asked > .5f && asked != lastPushY) state.velocity.y = asked;
 			if (moved.sqrMagnitude > .25f)
 			{
-				// portal or respawn: stay where the game put us
+
 				lastPlaced = player.position;
 				canSmooth = false;
 				fpc.m_MoveDir = state.velocity;
@@ -352,10 +343,10 @@ public class BhopMotor : MonoBehaviour
 				continue;
 			}
 			Vector3 to = rb.position - Vector3.up * BodyUp + moved;
-			if (cc != null && cc.enabled) cc.Move(to - player.position); // keeps the game's isGrounded and velocity up to date
+			if (cc != null && cc.enabled) cc.Move(to - player.position);
 			if (pad != 0)
 			{
-				to.y += .05f;
+				to.y += .05f * pushes;
 				state.velocity.y = .2f;
 				state.lift = pad * .1f;
 			}
@@ -383,13 +374,13 @@ public class BhopMotor : MonoBehaviour
 
 	void FixedUpdate()
 	{
-		// the game turned its controller off (menu, finish, death): hold still
+
 		if (running && Time.fixedTime - stepTime > .03f && !rb.isKinematic) rb.isKinematic = true;
 	}
 
 	void LateUpdate()
 	{
-		// draw the view between the last two 50 Hz steps, so it is smooth at any frame rate
+
 		if (!running || camOffset == null || player == null) return;
 		Vector3 behind = Vector3.zero;
 		if (canSmooth) behind = (viewFrom - player.position) * (1f - Mathf.Clamp01((Time.time - stepTime) / Time.fixedDeltaTime));

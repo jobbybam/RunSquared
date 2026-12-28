@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Run2's own settings. The mod menu (Run2Panel) shows them.
 public class Run2Settings : MonoBehaviour
 {
 	static bool loaded, showSpeed;
@@ -9,7 +8,6 @@ public class Run2Settings : MonoBehaviour
 
 	public static bool Open;
 
-	// typing in a chat, search or room box: letters must not work as hotkeys
 	public static bool Typing
 	{
 		get
@@ -31,7 +29,7 @@ public class Run2Settings : MonoBehaviour
 		if (loaded) return;
 		loaded = true;
 		showSpeed = PlayerPrefs.GetInt("run2_speed", 1) == 1;
-		volume = Mathf.Clamp01(PlayerPrefs.GetFloat("run2_volume", .2f)); // starts quiet
+		volume = Mathf.Clamp01(PlayerPrefs.GetFloat("run2_volume", .2f));
 	}
 
 	static void Save()
@@ -48,13 +46,10 @@ public class Run2Settings : MonoBehaviour
 
 	static int closedAt = -9;
 
-	// also true just after it closes, so the same key press does nothing else
 	public static bool Busy { get { return Open || Time.frameCount <= closedAt + 1; } }
 
-	// hold Alt in a map to click things on the screen while you keep moving
 	public static bool FreeMouse { get { return Input.GetKey(KeyCode.LeftAlt) && !Typing && SceneManager.GetActiveScene().name == "GameScene"; } }
 
-	// True = this run must not go to Run Pro's servers: it is on a Bhop Pro map.
 	public static bool HoldBack(string what)
 	{
 		if (!Run2Maps.Active) return false;
@@ -92,13 +87,14 @@ public class Run2Settings : MonoBehaviour
 		go.AddComponent<Run2Hud>();
 		go.AddComponent<Run2Online>();
 		go.AddComponent<Run2Spectate>();
+		go.AddComponent<Run2Third>();
 	}
 
 	void Update()
 	{
 		if (Input.GetKeyDown(KeyCode.F1) && !Typing) SetOpen(!Open);
 		else if (Open && Input.GetKeyDown(KeyCode.Escape)) SetOpen(false);
-		// the last button clicked must not be pressed again by the jump key, nor a slider moved by A and D
+
 		var e = UnityEngine.EventSystems.EventSystem.current;
 		if (e != null)
 		{
@@ -114,7 +110,6 @@ public class Run2Settings : MonoBehaviour
 		if (s != null && Open) s.SetOpen(false);
 	}
 
-	// for the MOD buttons in the game's own menus
 	public static void Show()
 	{
 		var s = FindObjectOfType<Run2Settings>();
@@ -151,18 +146,16 @@ public class Run2Settings : MonoBehaviour
 
 	void LateUpdate()
 	{
-		if (Open && !Run2Panel.Alive) { SetOpen(false); return; } // a new scene took it away
+		if (Open && !Run2Panel.Alive) { SetOpen(false); return; }
 		bool free = FreeMouse;
 		if (freed && !free && !Busy && !Typing && Playing) Grab();
 		freed = free;
 		if (!Open && !free) return;
-		Cursor.lockState = CursorLockMode.None; // the game keeps grabbing the mouse back
+		Cursor.lockState = CursorLockMode.None;
 		Cursor.visible = true;
 	}
 
 	public static bool Covers(Vector2 pixel) { return Open && Run2Panel.Covers(pixel); }
-
-	// ---- messages
 
 	void OnGUI()
 	{
@@ -171,7 +164,7 @@ public class Run2Settings : MonoBehaviour
 		float k = Mathf.Max(1f, Screen.height / 720f);
 		GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1f));
 		float w = Screen.width / k, h = Screen.height / k;
-		// at the left edge like Bhop Pro's own notices, so the middle of the view stays clear
+
 		bool inMap = SceneManager.GetActiveScene().name == "GameScene";
 		var small = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft, fontSize = 15, richText = false, wordWrap = false };
 		float y = inMap ? 88f : h - 40f;

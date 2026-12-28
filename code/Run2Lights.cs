@@ -5,11 +5,9 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Each Bhop Pro map's own light: ambient, sky and lamps, from StreamingAssets/bhop/lights.txt.
-// One line per map: name, "mode r g b", 27 ambient numbers, sky name, then one block per lamp.
 public static class Run2Lights
 {
-	public const int Layer = 1; // the parts of a map you see; they have no colliders
+	public const int Layer = 1;
 
 	static bool probe, changedQuality;
 	static Color flat;
@@ -49,7 +47,7 @@ public static class Run2Lights
 		for (int i = 0; i < 27; i++) around[i / 9, i % 9] = sh[i];
 		if (probe && sh.Sum(x => Mathf.Abs(x)) < .05f)
 		{
-			// a few maps have no saved sky light and came out black: use their own colour, or plain daylight if they have none
+
 			probe = false;
 			if (p.Length == 4 && flat.r < .22f && flat.b < .27f) flat = new Color(.69f, .74f, .8f);
 		}
@@ -57,7 +55,6 @@ public static class Run2Lights
 		Apply(true);
 		RenderSettings.fog = false;
 
-		// the scene's own sun keeps lighting hands and players, not the map
 		foreach (var l in Object.FindObjectsOfType<Light>()) l.cullingMask &= ~(1 << Layer);
 		bool shadows = false;
 		for (int i = 4; i < p.Length; i++)

@@ -5,18 +5,17 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// The mod menu: full pages like the game's own, opened from the pause menu.
 public class Run2Panel : MonoBehaviour
 {
-	static readonly string[] Tabs = { "KNIVES", "CAPES", "LEVEL", "LOOKS", "SCREEN", "MUSIC", "HUD" };
-	const int HudTab = 6;
+	static readonly string[] Tabs = { "COSMETICS", "LEVEL", "LOOKS", "SCREEN", "MUSIC", "HUD" };
+	const int HudTab = 5;
 	const float Tall = 76f, Gap = 10f;
 	static readonly Vector2 Mid = new Vector2(.5f, .5f), Top = new Vector2(.5f, 1f), TopLeft = new Vector2(0f, 1f);
 	static Run2Panel me;
-	static int tab, kind; // where you were last
+	static int tab, kind, wear;
 
 	Transform root;
-	RectTransform page, box; // everything on the page; the solid part of it
+	RectTransform page, box;
 	RectTransform list;
 	float wide;
 	Action close;
@@ -54,7 +53,6 @@ public class Run2Panel : MonoBehaviour
 		covering.Clear();
 	}
 
-	// screen position in pixels from the top left
 	public static bool Covers(Vector2 at)
 	{
 		return me != null && me.box != null && RectTransformUtility.RectangleContainsScreenPoint(me.box, new Vector2(at.x, Screen.height - at.y), null);
@@ -77,11 +75,11 @@ public class Run2Panel : MonoBehaviour
 				own.enabled = false;
 				covering.Add(own);
 			}
-		// catches every click, so nothing behind it reacts
+
 		page = Run2Menu.Box("page", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Mid, hud ? Color.clear : new Color(.03f, .03f, .03f, .94f));
 
 		RectTransform view;
-		if (hud) // a small box in the middle, so you can see and drag what is around it
+		if (hud)
 		{
 			wide = 980f;
 			box = Run2Menu.Round("box", page, Mid, Mid, Vector2.zero, new Vector2(1040f, 640f), Mid, new Color(.07f, .07f, .07f, .97f));
@@ -116,19 +114,16 @@ public class Run2Panel : MonoBehaviour
 		v.childForceExpandHeight = false;
 		list.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-		if (n == 0) Knives();
-		else if (n == 1) Capes();
-		else if (n == 2) Levels();
-		else if (n == 3) Looks();
-		else if (n == 4) Display();
-		else if (n == 5) Music();
+		if (n == 0) Cosmetics();
+		else if (n == 1) Levels();
+		else if (n == 2) Looks();
+		else if (n == 3) Display();
+		else if (n == 4) Music();
 		else Hud();
 		foreach (var r in refresh) r();
 	}
 
 	void Did() { foreach (var r in refresh) r(); }
-
-	// ---- pieces
 
 	static void Bottom(Transform on, Vector2 at, float w, string words, Action click)
 	{
@@ -169,7 +164,6 @@ public class Run2Panel : MonoBehaviour
 		refresh.Add(() => words.text = get() ? "ON" : "OFF");
 	}
 
-	// label on the left, the choices on the right; long lists run over more lines
 	void Pick(string label, string[] names, int columns, Func<int> get, Action<int> set)
 	{
 		float left = wide * (columns > 5 ? .2f : .32f), space = wide - left - 20f, w = (space - (columns - 1) * 8f) / columns, h = Tall - 20f;
@@ -229,21 +223,42 @@ public class Run2Panel : MonoBehaviour
 		refresh.Add(() => number.text = Mathf.RoundToInt(get() * 100f) + "%");
 	}
 
-	// ---- pages
-
 	static readonly string[] Kinds = { "ALL", "M9 BAYONET", "KARAMBIT", "BUTTERFLY", "SPINNER", "SWORD" };
+
+	static readonly string[] Wears = { "KNIVES", "GLOVES", "CAPES", "EFFECTS" };
+
+	void Cosmetics()
+	{
+		Choices("wear ", Wears, wear, 30, k => wear = k);
+		if (wear == 0) Knives();
+		else if (wear == 1) Gloves();
+		else if (wear == 2) Capes();
+		else Sparkles();
+	}
+
+	void Choices(string what, string[] names, int now, int size, Action<int> set)
+	{
+		var head = Row("", Tall);
+		float w = (wide - 20f - (names.Length - 1) * 8f) / names.Length;
+		for (int i = 0; i < names.Length; i++)
+		{
+			int k = i;
+			var b = Run2Menu.Round(what + i, head, TopLeft, TopLeft, new Vector2(10f + i * (w + 8f), -10f), new Vector2(w, Tall - 20f), TopLeft, now == i ? Color.white : Run2Menu.Grey);
+			Run2Menu.Words(b, names[i], size, TextAnchor.MiddleCenter, now == i ? Run2Menu.Ink : Color.white);
+			Run2Menu.Click(b.gameObject.AddComponent<Button>(), () => { set(k); Page(0); });
+		}
+	}
+
+	void Gloves()
+	{
+		var some = new List<Texture2D>();
+		for (int i = 0; i < Run2Arms.Gloves.Length; i++) some.Add(Resources.Load<Texture2D>("Run2/gloves/thumb" + i));
+		Tiles("glove ", some, i => Run2Arms.Gloves[i], i => new Rect(0f, 0f, 1f, 1f), 230f, () => Run2Look.Glove, v => Run2Look.Glove = v, 5);
+	}
 
 	void Knives()
 	{
-		var head = Row("", Tall);
-		float w = (wide - 20f - (Kinds.Length - 1) * 8f) / Kinds.Length;
-		for (int i = 0; i < Kinds.Length; i++)
-		{
-			int k = i;
-			var b = Run2Menu.Round("kind " + i, head, TopLeft, TopLeft, new Vector2(10f + i * (w + 8f), -10f), new Vector2(w, Tall - 20f), TopLeft, kind == i ? Color.white : Run2Menu.Grey);
-			Run2Menu.Words(b, Kinds[i], 26, TextAnchor.MiddleCenter, kind == i ? Run2Menu.Ink : Color.white);
-			Run2Menu.Click(b.gameObject.AddComponent<Button>(), () => { kind = k; Page(0); });
-		}
+		Choices("kind ", Kinds, kind, 26, k => kind = k);
 		var some = Run2Knives.All.Where(k => kind == 0 || k.kind == kind - 1).OrderBy(k => k.kind).ThenBy(k => k.id).ToArray();
 		const int Columns = 5;
 		const float Pic = 176f, Name = 48f;
@@ -275,14 +290,16 @@ public class Run2Panel : MonoBehaviour
 
 	void Capes()
 	{
-		Note("Cape", 44f);
 		var some = new List<Texture2D> { null };
 		for (int i = 1; i < 18; i++) some.Add(Resources.Load<Texture2D>("Run2/capes/" + i));
 		Tiles("cape ", some, i => i == 0 ? "None" : "Cape " + i, i => new Rect(0f, 0f, 1f, 1f), 150f, () => Run2Look.Cape, v => Run2Look.Cape = v);
-		Note("Effect", 44f);
-		some = new List<Texture2D> { null };
+	}
+
+	void Sparkles()
+	{
+		var some = new List<Texture2D> { null };
 		foreach (var f in Run2Players.Pictures) some.Add(Resources.Load<Texture2D>("Run2/fx/" + f));
-		Tiles("effect ", some, i => i == 0 ? "None" : Effects[i - 1], i => { float k = i == 0 ? 1f : 1f / Run2Players.Tiles[i - 1]; return new Rect(0f, 1f - k, k, k); }, 110f, () => Run2Look.Effect, v => Run2Look.Effect = v);
+		Tiles("effect ", some, i => i == 0 ? "None" : Effects[i - 1], i => { float k = i == 0 ? 1f : 1f / Run2Players.Tiles[i - 1]; return new Rect(0f, 1f - k, k, k); }, 150f, () => Run2Look.Effect, v => Run2Look.Effect = v);
 	}
 
 	void Levels()
@@ -313,17 +330,15 @@ public class Run2Panel : MonoBehaviour
 	void SetLevel(int n)
 	{
 		Run2Look.ProLevel = n;
-		levelChanged = true; // told to the room once, when you close the menu
+		levelChanged = true;
 		var bar = FindObjectOfType<PlayerRank>();
 		if (bar != null) bar.Run2Refresh();
 		var menu = FindObjectOfType<CanvasMainMenu>();
 		if (menu != null) menu.On_LoadPlayerInfo();
 	}
 
-	// pictures to choose from
-	void Tiles(string what, List<Texture2D> pics, Func<int, string> title, Func<int, Rect> part, float pic, Func<int> get, Action<int> set)
+	void Tiles(string what, List<Texture2D> pics, Func<int, string> title, Func<int, Rect> part, float pic, Func<int> get, Action<int> set, int Columns = 7)
 	{
-		const int Columns = 7;
 		const float Name = 40f;
 		float tile = (wide - (Columns - 1) * 14f) / Columns, high = pic + Name;
 		var area = Run2Menu.Rect("tiles", list, TopLeft, TopLeft, Vector2.zero, Vector2.zero, TopLeft);
@@ -368,6 +383,7 @@ public class Run2Panel : MonoBehaviour
 	void Display()
 	{
 		if (SceneManager.GetActiveScene().name == "GameScene") Key(Row("Freecam  (V)", Tall), wide - 170f, -10f, 150f, Tall - 20f, "Start", null, Run2Spectate.StartFree);
+		Tick("Third person  (B)", () => Run2Look.Third, v => Run2Look.Third = v);
 		Pick("Frame limit", new[] { "Screen", "60", "90", "120", "144", "165", "240", "Unlimited" }, 4, () => Run2Look.Fps, v => Run2Look.Fps = v);
 		Pick("Field of view", new[] { "Normal", "90", "100", "110", "Bhop 60" }, 5, () => Run2Look.Fov, v => Run2Look.Fov = v);
 		Tick("Bhop Pro camera on Run Pro maps  (direct mouse)", () => Run2Look.BhopCamera, v => Run2Look.BhopCamera = v);
@@ -413,7 +429,7 @@ public class Run2Panel : MonoBehaviour
 
 	void Update()
 	{
-		if (tab != HudTab || part == Run2Hud.Selected) return; // you picked another part by dragging it
+		if (tab != HudTab || part == Run2Hud.Selected) return;
 		part = Run2Hud.Selected;
 		Did();
 	}

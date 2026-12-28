@@ -2,16 +2,14 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-// The moving platforms and hazards of a Bhop Pro map, from its own animations, kept as 50 pictures a second.
-// Everybody sees them at the same point: they follow the clock, not when the map was opened.
-[DefaultExecutionOrder(-200)] // before the player's step
+[DefaultExecutionOrder(-200)]
 public class Run2Mover : MonoBehaviour
 {
 	public class Clip
 	{
 		public float length;
 		public int columns, frames;
-		public int[] tracks; // part, what (1 place, 2 turn, 3 size, 4 angles, 5 on or off), first column
+		public int[] tracks;
 		public double[] data;
 	}
 
@@ -26,7 +24,7 @@ public class Run2Mover : MonoBehaviour
 
 	void FixedUpdate() { Pose(Time.fixedTimeAsDouble); }
 
-	void Update() { Pose(Time.timeAsDouble - Time.fixedDeltaTime); } // drawn one step late, like your own view
+	void Update() { Pose(Time.timeAsDouble - Time.fixedDeltaTime); }
 
 	public void Pose(double now)
 	{
@@ -55,8 +53,7 @@ public class Run2Mover : MonoBehaviour
 	}
 }
 
-// A moving part that takes the player along.
-[DefaultExecutionOrder(-150)] // after the movers, before the player's step
+[DefaultExecutionOrder(-150)]
 public class Run2Carry : MonoBehaviour
 {
 	Matrix4x4 last, now;
@@ -71,7 +68,6 @@ public class Run2Carry : MonoBehaviour
 		ready = true;
 	}
 
-	// how far a spot on this part went in the last step
 	public Vector3 Moved(Vector3 at)
 	{
 		if (!ready || Mathf.Abs(last.determinant) < 1e-9f) return Vector3.zero;

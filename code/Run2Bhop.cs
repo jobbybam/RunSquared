@@ -4,8 +4,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// The old Bhop Pro in-game screen, on every map.
-// Laid out from pictures of the old game (1280 x 720); U turns their pixels into this canvas's units.
 public class Run2BhopHud : MonoBehaviour
 {
 	const float U = 1.645f, MapReach = 34f;
@@ -16,8 +14,7 @@ public class Run2BhopHud : MonoBehaviour
 
 	static Run2BhopHud me;
 
-
-	public static string RunProLeader = ""; // on Run Pro maps, from its own scores
+	public static string RunProLeader = "";
 
 	TimeManager watch;
 	CharacterController body;
@@ -59,7 +56,6 @@ public class Run2BhopHud : MonoBehaviour
 
 	public static bool Visible { get { return me != null && me.canvas != null && me.canvas.enabled; } }
 
-	// type as Bhop Pro sends it: info, notification, king, msg
 	public static void Say(string type, string text, string nick)
 	{
 		if (me == null) return;
@@ -69,8 +65,6 @@ public class Run2BhopHud : MonoBehaviour
 		me.lines.Add(new Line { text = s, until = Time.unscaledTime + 9f });
 		if (me.lines.Count > 6) me.lines.RemoveAt(0);
 	}
-
-	// ---- shapes
 
 	static Sprite circle, arrow;
 
@@ -128,8 +122,6 @@ public class Run2BhopHud : MonoBehaviour
 		i.preserveAspect = true;
 		i.raycastTarget = false;
 	}
-
-	// ---- building
 
 	void Build(Transform root, Sprite king)
 	{
@@ -233,9 +225,7 @@ public class Run2BhopHud : MonoBehaviour
 		return i;
 	}
 
-	// ---- keeping it up to date
-
-	void Slow() // twice a second
+	void Slow()
 	{
 		if (fpc == null) fpc = FindObjectOfType<FirstPersonController>();
 		others = FindObjectsOfType<NetworkPlayerMp>();
@@ -277,7 +267,7 @@ public class Run2BhopHud : MonoBehaviour
 	GameNetwork net;
 	ScoreBoardCanvas runProBoard;
 	GameObject topButton;
-	GameObject overBoard; // SPECTATE on Run Pro's own board
+	GameObject overBoard;
 
 	void LateUpdate()
 	{
@@ -321,11 +311,10 @@ public class Run2BhopHud : MonoBehaviour
 			m.enabled = true;
 		}
 		for (; n < marks.Count; n++) marks[n].enabled = false;
-		marks[0].transform.SetAsLastSibling(); // you, on top
+		marks[0].transform.SetAsLastSibling();
 	}
 }
 
-// Holds your own player still at the start while something else is on screen, and lets go again.
 public static class Run2Hold
 {
 	public static void On()
@@ -333,7 +322,7 @@ public static class Run2Hold
 		var game = Object.FindObjectOfType<GameScene>();
 		var fpc = Object.FindObjectOfType<FirstPersonController>(true);
 		if (game == null || fpc == null) return;
-		game.SpawnChar(); // a run can never be paused half way
+		game.SpawnChar();
 		fpc.enabled = false;
 		var input = Object.FindObjectOfType<InputManager>(true);
 		if (input != null)
@@ -357,7 +346,6 @@ public static class Run2Hold
 	}
 }
 
-// The board after a finish or a fall on a Bhop Pro map, with the server's leaderboard.
 public class Run2Board : MonoBehaviour
 {
 	static readonly Vector2 Mid = new Vector2(.5f, .5f), Top = new Vector2(.5f, 1f);
@@ -369,7 +357,6 @@ public class Run2Board : MonoBehaviour
 	bool record;
 	Transform root;
 
-	// also true in the frame it closes, so the same key press does nothing else
 	public static bool On { get { return me != null && (me.open || me.wanted || Time.frameCount <= me.offFrame + 1); } }
 
 	void Awake() { me = this; }
@@ -392,12 +379,12 @@ public class Run2Board : MonoBehaviour
 		me.record = bestBefore == 0 || time < bestBefore;
 		me.best = me.record ? time : bestBefore;
 		me.died = false;
-		me.wanted = true; // shown once the player is back at the start
+		me.wanted = true;
 	}
 
 	public static void Died(int time)
 	{
-		if (me == null || me.open || Run2Look.QuickRespawn) return; // you are back at the start already
+		if (me == null || me.open || Run2Look.QuickRespawn) return;
 		me.ms = time;
 		me.best = PlayerPrefs.GetInt("run2_best_" + Run2Maps.Current, 0);
 		me.record = false;
@@ -426,7 +413,7 @@ public class Run2Board : MonoBehaviour
 		}
 		if (!open) return;
 		if (shownVersion != Run2Online.ScoresVersion) Build();
-		if (Run2Settings.Open || Run2Settings.Typing || Time.unscaledTime < shownAt + .35f) return; // you may still be tapping jump
+		if (Run2Settings.Open || Run2Settings.Typing || Time.unscaledTime < shownAt + .35f) return;
 		if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Return)) Again();
 	}
 
@@ -504,7 +491,6 @@ public class Run2Board : MonoBehaviour
 	}
 
 	static void Line(Transform on, float y) { Run2Menu.Box("line", on, Top, Top, new Vector2(0f, y), new Vector2(1540f, 2f), Top, new Color(1f, 1f, 1f, .25f)); }
-
 
 	static void Press(Transform on, string words, float x, float wide, Color c, Color ink, System.Action click)
 	{

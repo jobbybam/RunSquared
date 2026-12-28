@@ -4,7 +4,6 @@ using runpro.SO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Sky choice, frame limit, and the Bhop Pro music.
 public class Run2World : MonoBehaviour
 {
 	static readonly string[] RadioExtras = { "Menu", "Helena", "Dancin", "Mood", "Beyond Space", "Ether", "Ambient Two" };
@@ -20,6 +19,8 @@ public class Run2World : MonoBehaviour
 	AudioSource player;
 	PrefsSO prefs;
 	Dictionary<string, string> tracks;
+	static readonly string[] Spare = { "Ambient", "Ambient Two", "Beyond Space", "Space" };
+	bool looping;
 	bool playing, skipped;
 	float wait;
 
@@ -41,7 +42,7 @@ public class Run2World : MonoBehaviour
 	{
 		if (mode == LoadSceneMode.Additive) return;
 		mapSky = mine = null;
-		var changer = Resources.FindObjectsOfTypeAll<SkyboxChanger>().FirstOrDefault(c => c.gameObject.scene == s); // before it is removed
+		var changer = Resources.FindObjectsOfTypeAll<SkyboxChanger>().FirstOrDefault(c => c.gameObject.scene == s);
 		if (changer != null) { skies = changer.skyboxNames; skyLight = changer.ambientColors.Select(l => new Color(l.r * changer.colorMultiplier, l.g * changer.colorMultiplier, l.b * changer.colorMultiplier, l.a)).ToArray(); }
 		skipped = false;
 		wait = 0f;
@@ -68,7 +69,7 @@ public class Run2World : MonoBehaviour
 		int want = Run2Look.Sky;
 		if (want < 0 || want >= skies.Length)
 		{
-			if (mine != null && RenderSettings.skybox == mine) Set(mapSky, mapMode, mapLight); // back to the map's own
+			if (mine != null && RenderSettings.skybox == mine) Set(mapSky, mapMode, mapLight);
 			mine = null;
 			return;
 		}
@@ -84,7 +85,7 @@ public class Run2World : MonoBehaviour
 		RenderSettings.skybox = sky;
 		RenderSettings.ambientMode = mode;
 		RenderSettings.ambientLight = light;
-		Run2Lights.Ambient(); // a Bhop Pro map keeps its own light under any sky
+		Run2Lights.Ambient();
 		RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Skybox;
 		if (!Run2Lights.Has) DynamicGI.UpdateEnvironment();
 	}
@@ -99,11 +100,9 @@ public class Run2World : MonoBehaviour
 			return;
 		}
 		if (Application.targetFrameRate != want) Application.targetFrameRate = want;
-		if (QualitySettings.vSyncCount != 0) QualitySettings.vSyncCount = 0; // otherwise the limit is ignored
+		if (QualitySettings.vSyncCount != 0) QualitySettings.vSyncCount = 0;
 		limitSet = want;
 	}
-
-	// ---- music: each Bhop Pro map plays its own track, the radio carries on afterwards
 
 	static void AddSongs()
 	{
@@ -129,16 +128,27 @@ public class Run2World : MonoBehaviour
 			if (t != null) foreach (var l in t.text.Split('\n')) { var p = l.Trim().Split('='); if (p.Length == 2) tracks[p[0]] = p[1]; }
 		}
 		string name;
-		return tracks.TryGetValue(Run2Maps.Current, out name) ? Resources.Load<AudioClip>("Run2/music/" + name) : null;
+		if (!tracks.TryGetValue(Run2Maps.Current, out name)) name = Spare[Run2Maps.Current.Sum(c => c) % Spare.Length];
+		return Resources.Load<AudioClip>("Run2/music/" + name);
 	}
 
 	public static void MusicChanged() { if (me != null) { me.skipped = false; me.wait = 0f; } }
+
+	void RadioLoop(RadioSystem r)
+	{
+		if (r == null || r.activeSource == null) return;
+		var clip = r.activeSource.clip;
+		bool want = Run2Maps.Active && clip != null && r.listSounds != null && r.listSounds.Any(s => s.soundClip == clip && s.soundName.StartsWith("Bhop Pro "));
+		if (want) r.activeSource.loop = looping = true;
+		else if (looping) { looping = false; r.activeSource.loop = r.loopMusic; }
+	}
 
 	void MapMusic()
 	{
 		if (prefs == null) prefs = Resources.FindObjectsOfTypeAll<PrefsSO>().FirstOrDefault();
 		var r = RadioSystem.i;
-		// the player picked a radio song: leave them to it on this map
+		RadioLoop(r);
+
 		if (playing && r != null && r.activeSource != null && r.activeSource.isPlaying)
 		{
 			if (r.pauseManual) skipped = true;
@@ -158,7 +168,7 @@ public class Run2World : MonoBehaviour
 		if (playing && player.clip == c) return;
 		if (r != null)
 		{
-			if (!playing && r.pauseManual) return; // they paused the radio themselves
+			if (!playing && r.pauseManual) return;
 			r.ManualPause(true);
 		}
 		player.clip = c;

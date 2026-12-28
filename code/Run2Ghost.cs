@@ -5,13 +5,12 @@ using runpro.SO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Your best run on each map, as a ghost to race. Kept on this PC only, never sent anywhere.
 [DefaultExecutionOrder(90)]
 public class Run2Ghost : MonoBehaviour
 {
 	struct Spot { public Vector3 at; public float yaw; }
 
-	const int Magic = 0x4b4d4731, MaxSpots = 7500; // 25 a second: five minutes
+	const int Magic = 0x4b4d4731, MaxSpots = 7500;
 
 	public static GhostPlayer Mine;
 
@@ -53,7 +52,6 @@ public class Run2Ghost : MonoBehaviour
 		bestMs = 0;
 	}
 
-	// back at the start line
 	public static void RunReset(InputManager gameInput)
 	{
 		if (me == null) return;
@@ -65,7 +63,6 @@ public class Run2Ghost : MonoBehaviour
 		if (k != me.key) { me.key = k; me.Read(); }
 	}
 
-	// carrying on from a checkpoint is not a whole run
 	public static void Checkpoint() { if (me != null) me.broken = true; }
 
 	static string Key()
@@ -80,7 +77,6 @@ public class Run2Ghost : MonoBehaviour
 		return how + new string(id.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_').Take(48).ToArray());
 	}
 
-	// Called just before each movement step.
 	public static void Step(FirstPersonController f)
 	{
 		if (me == null || me.input == null || !me.input.firstInput) return;
@@ -94,7 +90,6 @@ public class Run2Ghost : MonoBehaviour
 		me.stepTime = Time.fixedTime;
 	}
 
-	// The run reached the finish: keep it if it is the fastest here.
 	public static void Finished()
 	{
 		if (me == null || !me.running) return;
@@ -106,7 +101,6 @@ public class Run2Ghost : MonoBehaviour
 		me.Write();
 	}
 
-	// the best run here, to watch
 	public static Run2Replay Best()
 	{
 		if (me == null || me.best.Count < 11) return null;
@@ -163,7 +157,7 @@ public class Run2Ghost : MonoBehaviour
 		Mine = go.GetComponent<GhostPlayer>();
 		Mine.playing = false;
 		Mine.nick = "you";
-		foreach (var c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false; // you can run through it
+		foreach (var c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
 		foreach (var b in go.GetComponentsInChildren<Rigidbody>(true)) b.isKinematic = true;
 		if (Mine.ghostLevelText != null) Mine.ghostLevelText.gameObject.SetActive(false);
 		if (Mine.ghostLevelImage != null) Mine.ghostLevelImage.gameObject.SetActive(false);
@@ -181,10 +175,10 @@ public class Run2Ghost : MonoBehaviour
 		if (want && i < best.Count - 1)
 		{
 			Spot a = best[i], b = best[i + 1];
-			float f = (new Vector2(b.at.x - a.at.x, b.at.z - a.at.z)).sqrMagnitude > 16f ? 0f : t - i; // it went through a portal
+			float f = (new Vector2(b.at.x - a.at.x, b.at.z - a.at.z)).sqrMagnitude > 16f ? 0f : t - i;
 			p = Vector3.Lerp(a.at, b.at, f);
 			q = Quaternion.Euler(0f, Mathf.LerpAngle(a.yaw, b.yaw, f), 0f);
-			if ((p - fpc.transform.position).sqrMagnitude < 3.2f) want = false; // not inside your own head
+			if ((p - fpc.transform.position).sqrMagnitude < 3.2f) want = false;
 		}
 		else want = false;
 		if (want != Mine.gameObject.activeSelf)
@@ -194,7 +188,7 @@ public class Run2Ghost : MonoBehaviour
 		}
 		if (!want) return;
 		Mine.transform.SetPositionAndRotation(p, q);
-		Mine.targetPos = Mine.lastPos = p; // its own movement code stays idle
+		Mine.targetPos = Mine.lastPos = p;
 		Mine.d_position = p - last;
 		last = p;
 	}

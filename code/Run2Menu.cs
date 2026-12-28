@@ -7,8 +7,6 @@ using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Run2 inside the game's own menus, as on the phone (rp/scripts/ui11.py and menu11.py):
-// black and white, and a Bhop Pro page in the main menu, MOD buttons in a map.
 public static class Run2Menu
 {
 	public static readonly Color Dark = new Color(.08f, .08f, .08f, .96f), Bright = Color.white, Ink = new Color(.05f, .05f, .05f),
@@ -27,13 +25,11 @@ public static class Run2Menu
 	{
 		if (s.name != "LoginScene" && s.name != "MenuScene" && s.name != "GameScene" && s.name != "BuildScene") return;
 		var canvases = Resources.FindObjectsOfTypeAll<Canvas>().Where(c => c.gameObject.scene == s).ToArray();
-		foreach (var c in canvases) if (c.isRootCanvas || c.transform.parent == null) { Darken(c.transform, s.name == "MenuScene"); if (s.name != "BuildScene") Drain(c.transform); } // the map editor needs its colours
+		foreach (var c in canvases) if (c.isRootCanvas || c.transform.parent == null) { Darken(c.transform, s.name == "MenuScene"); if (s.name != "BuildScene") Drain(c.transform); }
 		if (s.name == "MenuScene") MainMenu(canvases);
 		if (s.name == "GameScene") InMap(canvases);
 		foreach (var c in canvases) if (c.GetComponentInChildren<JoinCanvas>(true) != null) c.gameObject.AddComponent<Run2JoinChoice>();
 	}
-
-	// ---- dark colours
 
 	static readonly HashSet<string> Plain = new HashSet<string> { "", "Background", "UISprite", "InputFieldBackground", "invite_pop_bg", "pattern1_bg", "UIMask", "oval_img1", "box_shadow_bg" };
 
@@ -43,7 +39,7 @@ public static class Run2Menu
 		{
 			string n = i.name;
 			if (n == "Viewport" || n == "PanelViewport" || n == "Knob" || n == "Handle" || n == "Mask") continue;
-			if (n.IndexOf("flag", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("levelIm", StringComparison.OrdinalIgnoreCase) >= 0) continue; // pictures the game fills in
+			if (n.IndexOf("flag", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("levelIm", StringComparison.OrdinalIgnoreCase) >= 0) continue;
 			var a = i.color;
 			if (n == "Fill" && a.r < .95f) continue;
 			bool plain = Plain.Contains(i.sprite == null ? "" : i.sprite.name), button = i.GetComponent<Button>() != null || i.GetComponent<InputField>() != null;
@@ -78,7 +74,6 @@ public static class Run2Menu
 		}
 	}
 
-	// your own times say Run² instead of PC or MOBILE, on this screen only
 	public static void Tag(Image pc, Image mobile)
 	{
 		mobile.gameObject.SetActive(false);
@@ -87,7 +82,6 @@ public static class Run2Menu
 		if (t != null) t.text = "Run²";
 	}
 
-	// what is still coloured after that: plain boxes and words
 	public static void Drain(Transform root)
 	{
 		foreach (var i in root.GetComponentsInChildren<Image>(true))
@@ -103,13 +97,11 @@ public static class Run2Menu
 		}
 	}
 
-	// ---- main menu
-
 	static void MainMenu(Canvas[] canvases)
 	{
 		foreach (var c in Camera.allCameras) c.backgroundColor = Back;
-		foreach (var r in UnityEngine.Object.FindObjectsOfType<MeshRenderer>()) if (r.name == "Plane") r.enabled = false; // the pale wallpaper
-		foreach (var w in UnityEngine.Object.FindObjectsOfType<LPWAsset.LowPolyWaterScript>()) w.gameObject.SetActive(false); // the pale moving water behind it all
+		foreach (var r in UnityEngine.Object.FindObjectsOfType<MeshRenderer>()) if (r.name == "Plane") r.enabled = false;
+		foreach (var w in UnityEngine.Object.FindObjectsOfType<LPWAsset.LowPolyWaterScript>()) w.gameObject.SetActive(false);
 		MenuSettings(canvases);
 		var main = UnityEngine.Object.FindObjectOfType<CanvasMainMenu>(true);
 		var top = canvases.Select(c => c.transform.Find("topMenu")).FirstOrDefault(t => t != null);
@@ -122,7 +114,7 @@ public static class Run2Menu
 
 		var look = canvases.SelectMany(c => c.GetComponentsInChildren<Button>(true)).FirstOrDefault(b => b.name == "searchButton" && b.onClick.GetPersistentEventCount() > 0);
 		var lists = UnityEngine.Object.FindObjectOfType<CanvasMapList>(true);
-		if (look != null && lists != null) look.onClick.AddListener(() => { lists.inputSearchArea.Select(); lists.inputSearchArea.ActivateInputField(); }); // ready to type
+		if (look != null && lists != null) look.onClick.AddListener(() => { lists.inputSearchArea.Select(); lists.inputSearchArea.ActivateInputField(); });
 
 		page.Tab = main.leftNavButtons.Length;
 		main.leftNavButtons = main.leftNavButtons.Concat(new[] { tab.GetComponent<Image>() }).ToArray();
@@ -137,7 +129,7 @@ public static class Run2Menu
 		image.sprite = Art(icon, 0);
 		image.preserveAspect = true;
 		var text = go.GetComponentInChildren<Text>(true);
-		text.name = "Run2 label"; // the game's translations go by name
+		text.name = "Run2 label";
 		text.text = label;
 		var b = go.GetComponent<Button>();
 		b.onClick = new Button.ButtonClickedEvent();
@@ -150,12 +142,10 @@ public static class Run2Menu
 		b.navigation = new Navigation { mode = Navigation.Mode.None };
 		b.onClick.AddListener(() =>
 		{
-			if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null); // or space would press it again
+			if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
 			click();
 		});
 	}
-
-	// ---- in a map
 
 	static void InMap(Canvas[] canvases)
 	{
@@ -175,7 +165,6 @@ public static class Run2Menu
 		if (settings != null) BlurSwitch(settings.transform.Find("PanelInputGui"), new Vector2(818f, -505f));
 	}
 
-	// Motion blur, in the game's own Settings next to Chat and Controls
 	static void BlurSwitch(Transform like, Vector2 at)
 	{
 		if (like == null) { Debug.LogWarning("[RUN2] settings switch not found"); return; }
@@ -183,7 +172,7 @@ public static class Run2Menu
 		go.name = "Run2 motion blur";
 		((RectTransform)go.transform).anchoredPosition = at;
 		var text = go.GetComponentInChildren<Text>(true);
-		text.name = "Run2 label"; // the game's translations go by name
+		text.name = "Run2 label";
 		text.text = "Motion blur";
 		GameObject on = go.transform.Find("onImg").gameObject, off = go.transform.Find("offImg").gameObject;
 		Action show = () => { on.SetActive(Run2Look.MotionBlur); off.SetActive(!Run2Look.MotionBlur); };
@@ -210,8 +199,6 @@ public static class Run2Menu
 		b.onClick = new Button.ButtonClickedEvent();
 		Click(b, Run2Settings.Show);
 	}
-
-	// ---- small helpers for building screens
 
 	public static Transform NewCanvas(string name, int order)
 	{
@@ -245,7 +232,6 @@ public static class Run2Menu
 		return r;
 	}
 
-	// a box with round corners, to go under Edge
 	public static RectTransform Round(string name, Transform parent, Vector2 min, Vector2 max, Vector2 at, Vector2 size, Vector2 pivot, Color c)
 	{
 		var r = Box(name, parent, min, max, at, size, pivot, c);
@@ -292,16 +278,15 @@ public static class Run2Menu
 	}
 }
 
-// The Bhop Pro page: the maps in groups, on the same tiles as the game's own map lists.
 public class Run2MapPage : MonoBehaviour
 {
 	static readonly string[] Titles = { "SPEEDRUN", "KZ", "SURF", "PARKOUR", "DEATHRUN", "CASUAL" };
-	static int group; // the group you were last in
+	static int group;
 
 	public int Tab;
 
 	CanvasMainMenu main;
-	RectTransform tileOf; // the game's own map tile, copied for each map
+	RectTransform tileOf;
 	GameObject[] others;
 	readonly Image[] tabs = new Image[Titles.Length];
 	readonly Text[] tabWords = new Text[Titles.Length];
@@ -309,7 +294,7 @@ public class Run2MapPage : MonoBehaviour
 	readonly Dictionary<string, Texture2D> pictures = new Dictionary<string, Texture2D>();
 	static Run2MapPage me;
 	CanvasMapList mapList;
-	RectTransform all; // every map once, for the search
+	RectTransform all;
 	Text nothing;
 	readonly Dictionary<string, string[]> info = new Dictionary<string, string[]>();
 	ScrollRect scroll;
@@ -331,7 +316,7 @@ public class Run2MapPage : MonoBehaviour
 
 	void Build(Transform root)
 	{
-		string file = Path.Combine(Application.streamingAssetsPath, "bhop", "goals.txt"); // map, goal in seconds, name to show
+		string file = Path.Combine(Application.streamingAssetsPath, "bhop", "goals.txt");
 		if (File.Exists(file)) foreach (var l in File.ReadAllLines(file).Select(l => l.Split('\t')).Where(l => l.Length == 3)) info[l[0]] = l;
 
 		Vector2 top = new Vector2(.5f, 1f), mid = new Vector2(.5f, .5f);
@@ -355,7 +340,6 @@ public class Run2MapPage : MonoBehaviour
 
 	static string Plain(string s) { return new string(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray()); }
 
-	// True = the Bhop Pro page is up, so the search box is for its maps.
 	public static bool Search(string text)
 	{
 		if (me == null || !me.gameObject.activeSelf) return false;
@@ -402,7 +386,7 @@ public class Run2MapPage : MonoBehaviour
 
 	void LateUpdate()
 	{
-		// any other page coming up closes this one
+
 		if (!others.Any(o => o.activeSelf)) return;
 		gameObject.SetActive(false);
 		var t = main.leftNavButtons[Tab];
@@ -441,7 +425,7 @@ public class Run2MapPage : MonoBehaviour
 		var grid = list.gameObject.AddComponent<GridLayoutGroup>();
 		grid.padding = new RectOffset(0, 0, 0, 30);
 		grid.childAlignment = TextAnchor.UpperLeft;
-		grid.cellSize = new Vector2(350f, 400f); // the size and gaps of the game's own lists
+		grid.cellSize = new Vector2(350f, 400f);
 		grid.spacing = new Vector2(30f, 30f);
 		list.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 		return list;
@@ -457,9 +441,9 @@ public class Run2MapPage : MonoBehaviour
 			if (tileOf == null) { Debug.LogWarning("[RUN2] the game's map tile was not found"); return; }
 			var tile = CanvasMapList.AddNewElement(tileOf, list, about != null ? "Goal " + about[1] + " s" : "", Run2Settings.Nice(about != null ? about[2] : m).Replace('-', ' '), best == "" ? "Not finished yet" : "Best " + best);
 			tile.name = m;
-			foreach (var b in tile.GetComponentsInChildren<Button>(true)) // the tile has several, and its first one is switched off
+			foreach (var b in tile.GetComponentsInChildren<Button>(true))
 			{
-				b.onClick = new Button.ButtonClickedEvent(); // it must not open one of the game's own maps
+				b.onClick = new Button.ButtonClickedEvent();
 				b.navigation = new Navigation { mode = Navigation.Mode.None };
 				b.onClick.AddListener(() => Run2Maps.Play(map));
 			}
@@ -476,7 +460,6 @@ public class Run2MapPage : MonoBehaviour
 	}
 }
 
-// Join Room first asks which game the code is for.
 public class Run2JoinChoice : MonoBehaviour
 {
 	public static bool Bhop { get; private set; }
@@ -507,7 +490,7 @@ public class Run2JoinChoice : MonoBehaviour
 		{
 			var close = transform.Find("btnClose");
 			var own = close != null ? close.GetComponent<Button>() : null;
-			if (own != null) own.onClick.Invoke(); // the window's own way out
+			if (own != null) own.onClick.Invoke();
 			gameObject.SetActive(false);
 		});
 	}

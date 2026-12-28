@@ -3,7 +3,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// Run2's look for the start-up, signing in, connecting and level loading screens (as rp/scripts/load12.py on the phone).
 public static class Run2Screens
 {
 	static readonly Color Words = new Color(.94f, .94f, .94f), Bright = Color.white;
@@ -47,7 +46,7 @@ public static class Run2Screens
 			else if (t.name == "CanvasLoading")
 			{
 				bool level = t.GetComponent<LoadingCanvas>() != null;
-				Brand(t, 1, 1f); // on top of its plain background
+				Brand(t, 1, 1f);
 				if (level) { var i = t.Find("Image (1)"); if (i != null) i.gameObject.SetActive(false); }
 				Move(t, "Triangle rotating 1", 0f, -125f);
 				Tint(t, "Triangle rotating 1", Bright);
@@ -64,7 +63,7 @@ public static class Run2Screens
 		back.color = new Color(dim, dim, dim);
 		back.rectTransform.anchorMin = Vector2.zero;
 		back.rectTransform.anchorMax = Vector2.one;
-		var fit = back.gameObject.AddComponent<AspectRatioFitter>(); // fills any screen shape without stretching
+		var fit = back.gameObject.AddComponent<AspectRatioFitter>();
 		fit.aspectRatio = (float)back.texture.width / back.texture.height;
 		fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
 		Picture(parent, "run2_icon", "Run2 logo", at + 1, new Vector2(0f, 190f), new Vector2(230f, 230f));

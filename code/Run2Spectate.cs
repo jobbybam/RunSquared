@@ -10,7 +10,6 @@ using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// A recorded run that can be watched.
 public class Run2Replay
 {
 	public struct Spot { public float t, yaw, pitch; public Vector3 at; }
@@ -27,13 +26,11 @@ public class Run2Replay
 		while (hi - lo > 1) { int m = (lo + hi) / 2; if (spots[m].t <= t) lo = m; else hi = m; }
 		Spot a = spots[lo], b = spots[hi];
 		float f = b.t > a.t ? Mathf.Clamp01((t - a.t) / (b.t - a.t)) : 0f;
-		if ((b.at - a.at).sqrMagnitude > 25f) f = f < 1f ? 0f : 1f; // it went through a portal
+		if ((b.at - a.at).sqrMagnitude > 25f) f = f < 1f ? 0f : 1f;
 		at = Vector3.Lerp(a.at, b.at, f);
 		yaw = Mathf.LerpAngle(a.yaw, b.yaw, f);
 		pitch = Mathf.LerpAngle(a.pitch, b.pitch, f);
 	}
-
-	// ---- Bhop Pro's own replay files
 
 	[Serializable] class Frame { public float t = 0f, x = 0f, y = 0f, z = 0f, rx = 0f, ry = 0f; }
 	[Serializable] class File_ { public string nick = ""; public List<Frame> frames = null; }
@@ -51,7 +48,6 @@ public class Run2Replay
 		}
 	}
 
-	// The file keeps places and turns as whole numbers, 100000 to one.
 	public static Run2Replay Read(string json, Vector3 offset)
 	{
 		var f = JsonUtility.FromJson<File_>(json);
@@ -65,8 +61,7 @@ public class Run2Replay
 	}
 }
 
-// Watching other players in your room, your own best run, or a run from Bhop Pro's leaderboard. T starts and stops it.
-[DefaultExecutionOrder(150)] // after the hands and the view
+[DefaultExecutionOrder(150)]
 public class Run2Spectate : MonoBehaviour
 {
 	const string Demos = "https://bhop-demos-scw.bhoppro.com/demos/";
@@ -77,18 +72,17 @@ public class Run2Spectate : MonoBehaviour
 	static readonly Vector2 Mid = new Vector2(.5f, .5f);
 	static Run2Spectate me;
 
-	bool on, behind, free; // free = flying the camera around, watching nobody
+	bool on, behind, free;
 	float flyYaw, flyPitch, flySpeed = 12f, sense = 2f;
 	int offFrame = -9, at;
 	readonly List<Target> list = new List<Target>();
 	readonly List<Renderer> hidden = new List<Renderer>();
-	Target chosen; // a leaderboard run being watched
+	Target chosen;
 	float clock, look, eyes, speed;
 	Vector3 last, camHome;
 	Transform cam, body, root;
 	Text who, rank, time, total, fast, count;
 
-	// also true in the frame it ends, so the same key press does nothing else
 	public static bool On { get { return me != null && (me.on || Time.frameCount <= me.offFrame + 1); } }
 
 	public static bool Behind { get { return me != null && me.on && (me.behind || me.free); } }
@@ -152,8 +146,6 @@ public class Run2Spectate : MonoBehaviour
 		Begin(new Target { replay = r, name = s.nick });
 	}
 
-	// ---- is the recording really there? Asked once per file, a few at a time, without downloading it
-
 	static readonly Dictionary<string, bool> known = new Dictionary<string, bool>();
 	static readonly HashSet<string> asking = new HashSet<string>();
 	static readonly Dictionary<string, float> later = new Dictionary<string, float>();
@@ -169,7 +161,6 @@ public class Run2Spectate : MonoBehaviour
 		return from != "" && Plain(g.filename) ? from + g.filename : "";
 	}
 
-	// false until the server has said yes
 	public static bool Ready(Run2Online.Score s) { return s != null && !string.IsNullOrEmpty(s.demo) && Plain(DemoFile(s)) && There(DemoAddress + DemoFile(s)); }
 
 	public static bool Ready(GhostDoc g) { return g != null && There(GhostUrl(g)); }
@@ -190,22 +181,20 @@ public class Run2Spectate : MonoBehaviour
 
 	static IEnumerator Ask(string url)
 	{
-		if (url.StartsWith("file:")) known[url] = File.Exists(new Uri(url).LocalPath); // only in my tests
+		if (url.StartsWith("file:")) known[url] = File.Exists(new Uri(url).LocalPath);
 		else using (var q = UnityWebRequest.Head(url))
 		{
 			q.timeout = 10;
 			yield return q.SendWebRequest();
 			if (q.result == UnityWebRequest.Result.Success) known[url] = true;
 			else if (q.responseCode >= 400 && q.responseCode < 500 && q.responseCode != 408 && q.responseCode != 429) known[url] = false;
-			else later[url] = Time.unscaledTime + 20f; // no answer: try again in a while
+			else later[url] = Time.unscaledTime + 20f;
 		}
 		asking.Remove(url);
 	}
 
-	// ---- Run Pro: its servers keep recorded runs of some players, by name and time
-
-	public static GameNetwork.ScoreData RunProTop; // first on this map's board
-	public static string GhostAddress = ""; // only my tests set this
+	public static GameNetwork.ScoreData RunProTop;
+	public static string GhostAddress = "";
 
 	static float Seconds(string s)
 	{
@@ -214,7 +203,6 @@ public class Run2Spectate : MonoBehaviour
 		return sum;
 	}
 
-	// the recording of exactly this run, if there is one
 	public static GhostDoc GhostOf(GameNetwork.ScoreData s)
 	{
 		if (s == null || Run2Maps.Active) return null;
@@ -222,7 +210,7 @@ public class Run2Spectate : MonoBehaviour
 		var map = Resources.FindObjectsOfTypeAll<runpro.SO.LastMapSO>().FirstOrDefault();
 		if (so == null || map == null) return null;
 		float want = Seconds(s.time);
-		return so.ghostsData.ghosts.FirstOrDefault(g => g.nick == s.nick && g.mapid == map.LastMapId && g.type != "fail" && !string.IsNullOrEmpty(g.filename) && Mathf.Abs(Seconds(g.time) - want) <= 1.1f); // it keeps whole seconds
+		return so.ghostsData.ghosts.FirstOrDefault(g => g.nick == s.nick && g.mapid == map.LastMapId && g.type != "fail" && !string.IsNullOrEmpty(g.filename) && Mathf.Abs(Seconds(g.time) - want) <= 1.1f);
 	}
 
 	public static bool TopReady { get { return Run2Maps.Active ? Run2Online.Scores.Count > 0 && Ready(Run2Online.Scores[0]) : Ready(GhostOf(RunProTop)); } }
@@ -298,8 +286,6 @@ public class Run2Spectate : MonoBehaviour
 		Build();
 		Pick(0);
 	}
-
-	// ---- freecam: like spectating, it ends the run you were on
 
 	public static void StartFree()
 	{
@@ -382,7 +368,7 @@ public class Run2Spectate : MonoBehaviour
 		}
 		int i = now != null ? list.IndexOf(now) : -1;
 		if (i >= 0) at = i;
-		else if (now != null && list.Count > 0) { at = Mathf.Min(at, list.Count - 1); if (on) Pick(0); } // they left
+		else if (now != null && list.Count > 0) { at = Mathf.Min(at, list.Count - 1); if (on) Pick(0); }
 	}
 
 	void Pick(int step)
@@ -401,14 +387,12 @@ public class Run2Spectate : MonoBehaviour
 		hidden.Clear();
 	}
 
-	void Hide() // you look out of their eyes, so their own body must be out of the way
+	void Hide()
 	{
 		var t = list[at];
 		if (behind || t.net == null) return;
 		foreach (var r in t.net.GetComponentsInChildren<Renderer>()) if (r.enabled) { r.enabled = false; hidden.Add(r); }
 	}
-
-	// ---- the screen, from a picture of the old game
 
 	void Build()
 	{
@@ -448,8 +432,6 @@ public class Run2Spectate : MonoBehaviour
 		Run2Menu.Words(b, words, 44, TextAnchor.MiddleCenter, Color.white);
 		Run2Menu.Click(b.gameObject.AddComponent<Button>(), () => Pick(step));
 	}
-
-	// ---- each frame
 
 	void Update()
 	{
@@ -497,7 +479,7 @@ public class Run2Spectate : MonoBehaviour
 			clock += Time.deltaTime;
 			if (clock > t.replay.Length + 1.5f) { clock = 0f; last = Vector3.zero; }
 		}
-		else return; // they left; the list is tidied twice a second
+		else return;
 
 		if (last != Vector3.zero && Time.deltaTime > 0f)
 		{
@@ -531,7 +513,6 @@ public class Run2Spectate : MonoBehaviour
 	}
 }
 
-// WATCH beside a player's name on either leaderboard, only once their recording is known to be there.
 public class Run2WatchRow : MonoBehaviour
 {
 	Text nick;
@@ -553,7 +534,7 @@ public class Run2WatchRow : MonoBehaviour
 		Add(row, nick, () => Run2Spectate.Ready(Run2Spectate.GhostOf(s)), () => Run2Spectate.WatchGhost(Run2Spectate.GhostOf(s), place));
 	}
 
-	bool Seen() // rows scrolled out of the list ask nothing
+	bool Seen()
 	{
 		if (view == null)
 		{

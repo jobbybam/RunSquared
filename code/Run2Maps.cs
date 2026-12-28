@@ -7,17 +7,13 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
-// What a solid part of a Bhop Pro map does when touched:
-// N nothing, J jump pad, Z death, F finish, W speed-limit wall, S slowing wall, P portal
 public class Run2Zone : MonoBehaviour
 {
 	public char kind = 'N';
 	public int value;
-	public float points = 1f; // some blocks are worth more
+	public float points = 1f;
 }
 
-// Bhop Pro maps, read from StreamingAssets/bhop and built inside the normal GameScene.
-// They never touch Run Pro's servers. Rooms and chat on Bhop Pro's own servers are in Run2Online, see Run2Settings.
 public static class Run2Maps
 {
 	class Portal { public BoxCollider gate; public Vector3 to; public Quaternion look; }
@@ -32,7 +28,6 @@ public static class Run2Maps
 
 	public static int Profile { get; private set; }
 
-	// where this map sits here, next to where it sits in Bhop Pro
 	public static Vector3 Offset { get; private set; }
 
 	public static string Current { get { return current; } }
@@ -55,14 +50,13 @@ public static class Run2Maps
 	static void OnScene(Scene s, LoadSceneMode mode)
 	{
 		if (mode == LoadSceneMode.Additive) return;
-		current = s.name == "GameScene" ? pending : null; // before any Start() in the new scene
+		current = s.name == "GameScene" ? pending : null;
 		pending = null;
 		if (current == null) Run2Lights.Leave();
 	}
 
 	public static readonly string[] Kinds = { "SpeedRun", "Kz", "Surf", "Parkour", "Deathrun", "Casual" };
 
-	// maps.txt: one "kind name" per line, in the order of Bhop Pro's own menu
 	public static string[] List(int kind)
 	{
 		string file = Path.Combine(Folder, "maps.txt");
@@ -78,15 +72,13 @@ public static class Run2Maps
 
 	public static void Play(string name)
 	{
-		pending = current = name; // set now, so nothing in the new scene connects while it wakes up
+		pending = current = name;
 		foreach (var m in Resources.FindObjectsOfTypeAll<ActiveMapSO>()) m.activeMapData = null;
 		foreach (var g in Resources.FindObjectsOfTypeAll<GameStateSO>()) g.GameMode = GameMode.Normal;
 		InviteUI.ServerName = InviteUI.RoomName = "";
 		Time.timeScale = 1f;
 		Run2Loading.Go(name);
 	}
-
-	// ---- building
 
 	static Vector3 V(MapPickle.Array a, int row, Vector3 off)
 	{
@@ -104,7 +96,6 @@ public static class Run2Maps
 		return (Mathf.Abs((float)r[1, 0]) * s.x + Mathf.Abs((float)r[1, 1]) * s.y + Mathf.Abs((float)r[1, 2]) * s.z) / 2f;
 	}
 
-	// Called by MapLoadSave in place of Run Pro's own map building. Returns the height below which you have fallen.
 	public static void Build(GameObject spawnCube)
 	{
 		portals.Clear();
@@ -112,7 +103,7 @@ public static class Run2Maps
 		dead = finished = false;
 		portalWait = 0;
 		game = UnityEngine.Object.FindObjectOfType<GameScene>();
-		input = null; // SpawnChar passes the game's own
+		input = null;
 
 		var d = (Dictionary<object, object>)MapPickle.Load(File.ReadAllBytes(Path.Combine(Folder, current + ".m")));
 		var fizik = (Dictionary<object, object>)MapPickle.Load(File.ReadAllBytes(Path.Combine(Folder, "fizik.pkl")));
@@ -139,7 +130,7 @@ public static class Run2Maps
 		FinishPad((MapPickle.Tuple)d["finish"], off, Column(spawn, 3), root);
 
 		var start = UnityEngine.Object.Instantiate(spawnCube, new Vector3(0f, 10f, 0f), Quaternion.Euler(0f, Mathf.Atan2(ahead.x, ahead.z) * Mathf.Rad2Deg, 0f), null);
-		foreach (var c in start.GetComponentsInChildren<Collider>()) c.enabled = false; // only the map itself is solid
+		foreach (var c in start.GetComponentsInChildren<Collider>()) c.enabled = false;
 		Run2Lights.Build(Folder, current, off, root);
 		Physics.SyncTransforms();
 		Debug.Log("[RUN2] built " + current + " mode " + Profile + " kill " + kill);
@@ -150,10 +141,10 @@ public static class Run2Maps
 		public List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
 		public List<Vector2> uv = new List<Vector2>(), lm = new List<Vector2>();
 		public List<int> t = new List<int>();
-		public List<Color> c = new List<Color>(); // only for mixed pictures
+		public List<Color> c = new List<Color>();
 	}
 
-	static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>(); // of the map being built
+	static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
 
 	static float Real(double x) { return double.IsNaN(x) || double.IsInfinity(x) ? 0f : (float)x; }
 
@@ -169,7 +160,7 @@ public static class Run2Maps
 			var st = ((IList<object>)m["st"]).Select(x => Convert.ToSingle(x)).ToArray();
 			var tint = new Color(Convert.ToSingle(col[0]), Convert.ToSingle(col[1]), Convert.ToSingle(col[2]), Convert.ToSingle(col[3]));
 			bool painted = (bool)m["vcol"], blend = m.ContainsKey("texs");
-			bool flat = m.ContainsKey("sh") && m["sh"] is string && ((string)m["sh"]).StartsWith("Mobile/Unlit"); // shown at full brightness
+			bool flat = m.ContainsKey("sh") && m["sh"] is string && ((string)m["sh"]).StartsWith("Mobile/Unlit");
 			int li = Convert.ToInt32(((MapPickle.Tuple)e.Key)[1]);
 			var lightFile = li >= 0 && li < baked.Count ? baked[li] as string : null;
 			var parts = new Dictionary<Color, Part>();
@@ -184,7 +175,7 @@ public static class Run2Maps
 				for (int f = 0; f < pi.Rows; f++)
 				{
 					Color c = tint;
-					if (useColour) // painted corners: one flat colour per triangle
+					if (useColour)
 						for (int k = 0; k < 3; k++)
 						{
 							double sum = 0;
@@ -257,7 +248,6 @@ public static class Run2Maps
 		}
 	}
 
-	// Bhop Pro marks the start with a cube that it hides when the map starts
 	static bool StartCube(MapPickle.Array v, Vector3 spawn)
 	{
 		if (v.Rows > 36) return false;
@@ -285,7 +275,7 @@ public static class Run2Maps
 		Texture2D t = null;
 		try
 		{
-			// phone format (ASTC). PC graphics cards cannot use it, so it is unpacked once here.
+
 			var packed = new Texture2D(w, h, TextureFormat.ASTC_6x6, Convert.ToInt32(x["mips"]) > 1);
 			packed.LoadRawTextureData((byte[])x["data"]);
 			var px = packed.GetPixels32();
@@ -296,7 +286,7 @@ public static class Run2Maps
 		catch (Exception e)
 		{
 			Debug.LogWarning("[RUN2] small preview used for " + file + ": " + e.Message);
-			var p = (MapPickle.Array)x["prev"]; // height, width, 3; top row first
+			var p = (MapPickle.Array)x["prev"];
 			int ph = p.Shape[0], pw = p.Shape[1];
 			var px = new Color32[pw * ph];
 			for (int r = 0; r < ph; r++) for (int c = 0; c < pw; c++)
@@ -332,7 +322,7 @@ public static class Run2Maps
 	{
 		var z = go.AddComponent<Run2Zone>();
 		z.kind = kind[0];
-		var parts = kind.Substring(1).Split('*'); // J40*2 = pad of 40, double points
+		var parts = kind.Substring(1).Split('*');
 		int.TryParse(parts[0], out z.value);
 		if (parts.Length > 1) z.points = float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
 	}
@@ -346,7 +336,7 @@ public static class Run2Maps
 			Vector3 c = V((MapPickle.Array)b[1]), s = V((MapPickle.Array)b[3]);
 			var r = (MapPickle.Array)b[2];
 			string kind = (c - fin).magnitude < 1e-3f ? "F" : (string)b[0];
-			if ((kind[0] == 'N' || kind[0] == 'J') && Mathf.Abs((float)r[1, 1]) > .99f && s.y <= Mathf.Max(s.x, s.z) && root.parent == null && root.name[0] == 'B') s += new Vector3(.5f, 0f, .5f); // as on the phone
+			if ((kind[0] == 'N' || kind[0] == 'J') && Mathf.Abs((float)r[1, 1]) > .99f && s.y <= Mathf.Max(s.x, s.z) && root.parent == null && root.name[0] == 'B') s += new Vector3(.5f, 0f, .5f);
 			var go = Child("solid " + kind, root);
 			go.transform.SetPositionAndRotation(c + off, Turn(r));
 			go.AddComponent<BoxCollider>().size = s;
@@ -382,7 +372,6 @@ public static class Run2Maps
 		return low;
 	}
 
-	// each moving part gets its own looks and solids, then hangs where the map puts it
 	static void Movers(Dictionary<object, object> d, Vector3 off, Transform root)
 	{
 		object all;
@@ -452,7 +441,7 @@ public static class Run2Maps
 		var r = (MapPickle.Array)fin[1];
 		for (int k = 0; k < 3; k++) size[k] = Mathf.Abs((float)r[k, 0]) * s.x + Mathf.Abs((float)r[k, 1]) * s.y + Mathf.Abs((float)r[k, 2]) * s.z;
 		int thin = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2;
-		if (size.y <= 1.5f * Mathf.Min(size.x, size.z)) thin = 1; // lies flat; otherwise it is a wall facing the start
+		if (size.y <= 1.5f * Mathf.Min(size.x, size.z)) thin = 1;
 		up[thin] = thin == 1 || spawn[thin] >= c[thin] ? 1f : -1f;
 		float wide = Mathf.Min(size[(thin + 1) % 3], size[(thin + 2) % 3]);
 		wide = Mathf.Clamp(wide * .9f, 2f, 10f);
@@ -476,8 +465,6 @@ public static class Run2Maps
 		r.shadowCastingMode = ShadowCastingMode.Off;
 	}
 
-	// ---- playing
-
 	public static void RunReset(InputManager gameInput)
 	{
 		input = gameInput;
@@ -492,7 +479,6 @@ public static class Run2Maps
 		else if (kind == 'F') finished = true;
 	}
 
-	// Start of a movement step. True = you were just sent back to the start.
 	public static bool StepStart(Vector3 player)
 	{
 		if (portalWait > 0) portalWait--;

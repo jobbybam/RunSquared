@@ -1,13 +1,11 @@
-﻿using UnityEngine;
+using UnityEngine;
 
-// Hand poses and knife inspects of the phone version (rp/nat/data.h).
 public static class Run2Poses
 {
-	public const int Columns = 14; // time, move x y z, turn x y z, spin, out, others, index, thumb, blade, second handle
+	public const int Columns = 14;
 
 	public static readonly float[] Rest = { 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 1f, 1f, 0f, 0f };
 
-	// three for forward-grip knives, then three for the karambit
 	public static readonly float[][] Clips =
 	{
 		new[] { 0f,0f,0f,0f,0f,0f,0f,0f,0f,1f,1f,1f,0f,0f,0.24f,-0.045f,0.038f,0.01f,0f,0f,4f,0f,0f,1f,1f,1f,0f,0f,0.38f,-0.05f,0.045f,0.015f,4f,0f,-4f,0f,0.014f,0.35f,0.55f,0.7f,0f,20f,0.62f,-0.052f,0.048f,0.015f,8f,0f,-14f,0f,0.022f,0.1f,0.45f,0.6f,8f,176f,0.9f,-0.052f,0.046f,0.015f,4f,0f,10f,0f,0.022f,0.1f,0.45f,0.6f,170f,180f,1.04f,-0.05f,0.046f,0.015f,0f,0f,12f,0f,0.022f,0.1f,0.45f,0.6f,180f,180f,1.18f,-0.05f,0.046f,0.015f,0f,0f,10f,0f,0.022f,0.1f,0.45f,0.6f,170f,180f,1.46f,-0.052f,0.048f,0.015f,8f,0f,-12f,0f,0.022f,0.1f,0.45f,0.6f,8f,176f,1.68f,-0.05f,0.044f,0.015f,4f,0f,0f,0f,0.016f,0.4f,0.6f,0.7f,0f,14f,1.8f,-0.045f,0.036f,0.015f,-2f,0f,5f,0f,0.003f,1f,1f,1f,0f,0f,2.25f,0f,0f,0f,0f,0f,0f,0f,0f,1f,1f,1f,0f,0f },
@@ -18,7 +16,6 @@ public static class Run2Poses
 		new[] { 0f,0f,0f,0f,0f,0f,0f,0f,0f,1f,1f,1f,0f,0f,0.4f,-0.07f,0.055f,-0.025f,-8f,0f,4f,0f,0f,1f,1f,1f,0f,0f,1.05f,-0.08f,0.065f,-0.045f,-16f,-8f,2f,0f,0f,1f,1f,1f,0f,0f,1.45f,-0.072f,0.06f,-0.01f,-4f,-4f,2f,0f,0f,1f,1f,1f,0f,0f,1.62f,-0.062f,0.052f,0.02f,0f,0f,0f,18f,0.01f,0.3f,0.9f,0.1f,0f,0f,2.02f,-0.058f,0.048f,0.03f,6f,0f,6f,-330f,0.016f,0.08f,0.85f,0f,0f,0f,2.18f,-0.05f,0.034f,0.035f,-2f,0f,-2f,-367f,0.003f,1f,1f,0.9f,0f,0f,2.38f,-0.03f,0.022f,0.02f,0f,0f,0f,-360f,0f,1f,1f,1f,0f,0f,2.78f,0f,0f,0f,0f,0f,0f,-360f,0f,1f,1f,1f,0f,0f }
 	};
 
-	// fingers around the handle, and open: index, middle, ring, little, thumb, three bones each
 	public static readonly Quaternion[] Closed =
 	{
 		new Quaternion(0.03229279f,-0.06927953f,-0.6632722f,0.7444646f),
@@ -57,7 +54,6 @@ public static class Run2Poses
 		new Quaternion(-0.03876838f,0.1150321f,-0.01311774f,0.9925183f)
 	};
 
-	// index 0 forward grip, 1 karambit
 	public static readonly Vector3[] HandAt = { new Vector3(.225f, -.185f, .285f), new Vector3(.215f, -.125f, .3f) };
 	public static readonly Vector3[] KnifeAt = { new Vector3(.1065f, -.0235f, .004f), new Vector3(.1071437f, -.0235f, -.01809773f) };
 	public static readonly Vector3[] Ring = { new Vector3(0f, .0072f, .02f), new Vector3(0f, -.0055f, -.049f) };

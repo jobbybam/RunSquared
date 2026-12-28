@@ -2,17 +2,16 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-// Every Bhop Pro knife and hand spinner.
 public static class Run2Knives
 {
 	public class Knife
 	{
-		public int id, kind; // 0 M9, 1 karambit, 2 butterfly, 3 hand spinner, 4 sword
+		public int id, kind;
 		public string name;
-		public string[] mats; // blade, handle, third part (spinners); empty for the ones built into the arms
+		public string[] mats;
 	}
 
-	const int Columns = 8, Rows = 7; // of the picture sheet
+	const int Columns = 8, Rows = 7;
 
 	static Knife[] all;
 
