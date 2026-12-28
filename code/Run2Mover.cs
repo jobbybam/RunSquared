@@ -17,6 +17,33 @@ public class Run2Mover : MonoBehaviour
 	public readonly List<Clip> clips = new List<Clip>();
 	double start;
 
+	public static readonly List<Run2Mover> Traps = new List<Run2Mover>();
+	static readonly Dictionary<int, float> pressed = new Dictionary<int, float>();
+	const float Rest = 10f;
+
+	public int trap = -1;
+	public readonly List<GameObject> glow = new List<GameObject>();
+	double played = -1;
+
+	public static void Press(int n)
+	{
+		float last;
+		if (pressed.TryGetValue(n, out last) && Time.unscaledTime - last < Rest && Time.unscaledTime >= last) return;
+		pressed[n] = Time.unscaledTime;
+		Play(n);
+		Run2Online.SendTrap(n);
+	}
+
+	public static void Play(int n)
+	{
+		foreach (var t in Traps)
+		{
+			if (t == null || t.trap != n || t.played >= 0 && Time.timeAsDouble - t.played < 3) continue;
+			t.played = Time.timeAsDouble;
+			foreach (var g in t.glow) g.SetActive(true);
+		}
+	}
+
 	void Awake()
 	{
 		start = (DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds - Time.timeAsDouble;
@@ -28,9 +55,17 @@ public class Run2Mover : MonoBehaviour
 
 	public void Pose(double now)
 	{
+		if (trap >= 0 && played < 0) return;
+		bool over = trap >= 0;
 		foreach (var c in clips)
 		{
 			double t = (start + now) % c.length / c.length * (c.frames - 1);
+			if (trap >= 0)
+			{
+				double since = now - played;
+				if (since < c.length) over = false;
+				t = Math.Max(0, Math.Min(1, since / c.length)) * (c.frames - 1);
+			}
 			int a = Mathf.Min((int)t, c.frames - 2);
 			float k = (float)(t - a);
 			for (int i = 0; i < c.tracks.Length; i += 3)
@@ -50,6 +85,9 @@ public class Run2Mover : MonoBehaviour
 				}
 			}
 		}
+		if (!over) return;
+		played = -1;
+		foreach (var g in glow) g.SetActive(false);
 	}
 }
 

@@ -14,9 +14,11 @@ public class Run2Players : MonoBehaviour
 		public GameObject[] robot;
 		public SkinnedMeshRenderer soldier;
 		public string styled;
-		public int cape, effect, rank = -1;
-		public GameObject capeOn, effectOn;
+		public int cape, effect, rank = -1, held = -1;
+		public GameObject capeOn, effectOn, heldOn;
 		public SpriteRenderer badge, icon;
+
+		public bool hidden, close;
 
 		public Component Self { get { return ghost != null ? (Component)ghost : net; } }
 		public TextMeshPro Label { get { return ghost != null ? ghost.txtNick : net.txtNick; } }
@@ -32,7 +34,6 @@ public class Run2Players : MonoBehaviour
 
 	public static string Mark { get { return MarkFor(Run2Look.Effect); } }
 	public static string MarkFor(int effect) { return "playereffect-" + (Run2Look.ShareRun2 ? "0" + effect : effect > 0 ? "" + effect : ""); }
-
 	const string LevelSign = "run2lv";
 	public static int Shared(bool bhop) { return !Run2Look.ShareRun2 ? 0 : bhop ? Run2Look.BhopRank : Run2Look.ProLevel; }
 	public static string CapeFor(int cape, int level) { return "cape-" + (cape > 0 ? "" + cape : level > 0 ? LevelSign + level : ""); }
@@ -73,10 +74,42 @@ public class Run2Players : MonoBehaviour
 			foreach (var g in FindObjectsOfType<GhostPlayer>()) if (!people.Any(p => p.ghost == g)) Add(new Person { ghost = g });
 			foreach (var n in FindObjectsOfType<NetworkPlayerMp>()) if (!people.Any(p => p.net == n)) Add(new Person { net = n });
 			foreach (var p in people) { Dress(p); Wear(p); }
-			foreach (var p in people) Icon(p);
+			foreach (var p in people) { Icon(p); Hide(p); }
+
 			if (Run2Look.Names != 3) foreach (var p in people) Name(p);
 		}
 		if (Run2Look.Names == 3) foreach (var p in people) if (p.Self != null) Name(p);
+		if (Run2Fight.On) foreach (var p in people) Hide(p);
+		if (Run2Room.Here) foreach (var p in people)
+		{
+			var o = p.net == null ? null : Run2Online.Of(p.net);
+			if (o != null && p.ybot != null) Run2Poser.Play(p.ybot, o.emote, o.knife);
+		}
+	}
+
+	static void Hide(Person p)
+	{
+		bool hide = (Run2Look.Solo || p.close) && !Run2Fight.On || Run2Race.Alone || Run2Fight.Dead(p.net);
+		if (p.net == null || !hide && !p.hidden) return;
+		p.hidden = hide;
+		foreach (var r in p.net.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = p.hidden;
+		foreach (var a in p.net.GetComponentsInChildren<AudioSource>(true)) a.mute = Run2Look.Solo && !Run2Fight.On || Run2Race.Alone;
+	}
+
+	void LateUpdate()
+	{
+		var cam = Camera.main;
+		if (cam == null) return;
+		Vector3 eye = cam.transform.position;
+		foreach (var p in people)
+		{
+			if (p.net == null || p.ybot == null) continue;
+			Vector3 d = eye - p.ybot.position;
+			bool close = d.y > -.5f && d.y < 2.4f && d.x * d.x + d.z * d.z < (p.close ? .56f : .42f);
+			if (close == p.close) continue;
+			p.close = close;
+			Hide(p);
+		}
 	}
 
 	void Add(Person p)
@@ -112,6 +145,8 @@ public class Run2Players : MonoBehaviour
 		r.quality = SkinQuality.Bone4;
 		r.localBounds = new Bounds(Vector3.zero, Vector3.one * 2.6f);
 		r.sharedMaterial = Resources.Load<Material>("Run2/mat/soldier");
+		var moves = ybot.GetComponent<Animator>();
+		if (moves != null) moves.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 		return r;
 	}
 
@@ -120,20 +155,28 @@ public class Run2Players : MonoBehaviour
 		if (p.net == null && !p.Mine || p.ybot == null || !Run2Maps.Active) return;
 		var o = p.Mine ? null : Run2Online.Of(p.net);
 		if (o == null && !p.Mine) return;
-		int cape = p.Mine ? Run2Look.Cape : o.cape, effect = p.Mine ? Run2Look.Effect : o.effect;
+		Texture2D own = p.Mine ? Run2Custom.Cape : Run2Look.HideCustom ? null : o.ownCape;
+		int cape = own != null ? 1000 + own.GetInstanceID() : p.Mine ? Run2Look.Cape : o.cape, effect = p.Mine ? Run2Look.Effect : o.effect;
 		var hips = p.ybot.Find("Armature/mixamorig:Hips");
 		if (hips == null) return;
 		if (cape != p.cape)
 		{
 			p.cape = cape;
 			if (p.capeOn != null) Destroy(p.capeOn);
-			p.capeOn = Cloak(hips, cape);
+			p.capeOn = Cloak(hips, cape, own);
 		}
 		if (effect != p.effect)
 		{
 			p.effect = effect;
 			if (p.effectOn != null) Destroy(p.effectOn);
 			p.effectOn = Sparkle(hips, p.effect - 1);
+		}
+		int holds = p.Mine ? Run2Look.Knife : o.knife;
+		if (holds != p.held)
+		{
+			p.held = holds;
+			if (p.heldOn != null) Destroy(p.heldOn);
+			p.heldOn = Run2Held.Give(p.ybot, holds);
 		}
 		if (o != null && o.rank != p.rank && p.net.txtNick != null)
 		{
@@ -171,14 +214,14 @@ public class Run2Players : MonoBehaviour
 		p.icon.transform.localPosition = new Vector3(words.max.x + high * .7f, words.center.y, 0f);
 	}
 
-	public static GameObject Cloak(Transform hips, int n)
+	public static GameObject Cloak(Transform hips, int n, Texture2D own = null)
 	{
 		var mesh = Resources.Load<Mesh>("Run2/capes/mesh");
-		var cloth = n == 0 ? null : Resources.Load<Texture2D>("Run2/capes/" + n % 18);
+		var cloth = own != null ? own : n == 0 ? null : Resources.Load<Texture2D>("Run2/capes/" + n % 18);
 		if (cloth == null || mesh == null) return null;
 		var go = Attach("cape", hips, new Vector3(.05f, .185f, .057f), new Quaternion(.668f, .668f, .233f, -.233f), .3f);
 		go.AddComponent<MeshFilter>().sharedMesh = mesh;
-		go.AddComponent<MeshRenderer>().sharedMaterial = new Material(Shader.Find("Run2/TwoSided")) { mainTexture = cloth };
+		go.AddComponent<MeshRenderer>().sharedMaterial = new Material(Resources.Load<Material>("Run2/mat/cape")) { mainTexture = cloth };
 		return go;
 	}
 

@@ -12,10 +12,11 @@ public class Run2Ping : MonoBehaviour
 	WebSocket was;
 	GameNetwork net;
 
-	public static string Words { get { return ms < 0 ? "-- ms" : ms + " ms"; } }
+	public static string Words { get { return Run2Room.In && Run2Room.IsHost ? "HOST" : ms < 0 ? "-- ms" : ms + " ms"; } }
 
 	void Update()
 	{
+		if (Run2Room.In) { ms = Run2Room.MyPing; return; }
 		if (busy || (next -= Time.unscaledDeltaTime) > 0f) return;
 		next = 2f;
 		WebSocket ws = null;

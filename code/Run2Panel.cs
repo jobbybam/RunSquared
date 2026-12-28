@@ -7,8 +7,8 @@ using UnityEngine.UI;
 
 public class Run2Panel : MonoBehaviour
 {
-	static readonly string[] Tabs = { "COSMETICS", "LEVEL", "LOOKS", "SCREEN", "MUSIC", "HUD" };
-	const int HudTab = 5;
+	static readonly string[] Tabs = { "COSMETICS", "LEVEL", "LOOKS", "SCREEN", "KEYS", "MUSIC", "HUD" };
+	const int HudTab = 6;
 	const float Tall = 76f, Gap = 10f;
 	static readonly Vector2 Mid = new Vector2(.5f, .5f), Top = new Vector2(.5f, 1f), TopLeft = new Vector2(0f, 1f);
 	static Run2Panel me;
@@ -40,6 +40,7 @@ public class Run2Panel : MonoBehaviour
 
 	void OnDestroy()
 	{
+		Run2Keys.Stop();
 		if (levelChanged) Run2Online.MarkChanged();
 		Uncover();
 		if (me == this) me = null;
@@ -63,6 +64,7 @@ public class Run2Panel : MonoBehaviour
 	void Page(int n)
 	{
 		tab = n;
+		Run2Keys.Stop();
 		refresh.Clear();
 		if (page != null) Destroy(page.gameObject);
 		bool hud = n == HudTab;
@@ -75,7 +77,6 @@ public class Run2Panel : MonoBehaviour
 				own.enabled = false;
 				covering.Add(own);
 			}
-
 		page = Run2Menu.Box("page", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Mid, hud ? Color.clear : new Color(.03f, .03f, .03f, .94f));
 
 		RectTransform view;
@@ -118,7 +119,8 @@ public class Run2Panel : MonoBehaviour
 		else if (n == 1) Levels();
 		else if (n == 2) Looks();
 		else if (n == 3) Display();
-		else if (n == 4) Music();
+		else if (n == 4) Keys();
+		else if (n == 5) Music();
 		else Hud();
 		foreach (var r in refresh) r();
 	}
@@ -223,9 +225,9 @@ public class Run2Panel : MonoBehaviour
 		refresh.Add(() => number.text = Mathf.RoundToInt(get() * 100f) + "%");
 	}
 
-	static readonly string[] Kinds = { "ALL", "M9 BAYONET", "KARAMBIT", "BUTTERFLY", "SPINNER", "SWORD" };
+	static readonly string[] Kinds = { "ALL", "M9 BAYONET", "KARAMBIT", "BUTTERFLY", "SPINNER", "SWORD", "GUN" };
 
-	static readonly string[] Wears = { "KNIVES", "GLOVES", "CAPES", "EFFECTS" };
+	static readonly string[] Wears = { "KNIVES", "GLOVES", "CAPES", "EFFECTS", "PROFILE" };
 
 	void Cosmetics()
 	{
@@ -233,7 +235,37 @@ public class Run2Panel : MonoBehaviour
 		if (wear == 0) Knives();
 		else if (wear == 1) Gloves();
 		else if (wear == 2) Capes();
-		else Sparkles();
+		else if (wear == 3) Sparkles();
+		else Profile();
+	}
+
+	void Own(string title, bool isCape, Func<bool> get, Action<bool> set)
+	{
+		const float High = 130f;
+		var pic = isCape ? Run2Custom.CapePicture : Run2Custom.FacePicture;
+		var r = Row(title, High);
+		var p = Run2Menu.Rect("own picture", r, TopLeft, TopLeft, new Vector2(wide * .34f, -10f), new Vector2(isCape ? 55f : 110f, 110f), TopLeft).gameObject.AddComponent<RawImage>();
+		p.raycastTarget = false;
+		p.texture = pic;
+		p.color = pic != null ? Color.white : new Color(1f, 1f, 1f, .08f);
+		if (isCape) p.uvRect = Run2Custom.Shown;
+		float x = wide * .34f + 130f;
+		Key(r, x, -30f, 300f, High - 60f, pic != null ? "Change picture" : "Upload your own", null, () => Run2Custom.Choose(isCape, () => { if (Run2Settings.Open) Page(0); }));
+		if (pic == null) return;
+		Key(r, x + 314f, -30f, 170f, High - 60f, "Use it", get, () => { set(!get()); Did(); });
+		Key(r, x + 498f, -30f, 170f, High - 60f, "Remove", null, () => { Run2Custom.Remove(isCape); set(false); Did(); Page(0); });
+	}
+
+	void Profile()
+	{
+		Own("Your own picture", false, () => Run2Look.OwnFace, v => Run2Look.OwnFace = v);
+		Pick("Podium dance", Enumerable.Range(1, Run2Emotes.Dances).Select(i => "" + i).ToArray(), 8, () => Run2Look.WinDance, v => Run2Look.WinDance = v);
+		Tick("Hide other players' own capes and pictures", () => Run2Look.HideCustom, v => Run2Look.HideCustom = v);
+		Note("Friends in a private room see your own picture. Everyone else sees the one you pick here.", 44f);
+		var sheet = Resources.Load<Texture2D>("Run2/avatars");
+		var some = new List<Texture2D>();
+		for (int i = 0; i < 35; i++) some.Add(sheet);
+		Tiles("avatar ", some, i => "Picture " + (i + 1), i => new Rect(i % 7 / 7f, 1f - (i / 7 + 1) / 5f, 1f / 7f, .2f), 150f, () => Run2Look.Avatar, v => Run2Look.Avatar = v);
 	}
 
 	void Choices(string what, string[] names, int now, int size, Action<int> set)
@@ -290,6 +322,8 @@ public class Run2Panel : MonoBehaviour
 
 	void Capes()
 	{
+		Own("Your own cape", true, () => Run2Look.OwnCape, v => Run2Look.OwnCape = v);
+		Note("Friends in a private room see your own cape. Everyone else sees the one you pick here.", 44f);
 		var some = new List<Texture2D> { null };
 		for (int i = 1; i < 18; i++) some.Add(Resources.Load<Texture2D>("Run2/capes/" + i));
 		Tiles("cape ", some, i => i == 0 ? "None" : "Cape " + i, i => new Rect(0f, 0f, 1f, 1f), 150f, () => Run2Look.Cape, v => Run2Look.Cape = v);
@@ -319,6 +353,11 @@ public class Run2Panel : MonoBehaviour
 			x += 126f;
 		}
 		Key(r, x, -10f, 118f, Tall - 20f, "Real", () => Run2Look.ProLevel == 0, () => SetLevel(0));
+
+		string id = Run2Online.PublicId;
+		var me1 = Row("Bhop Pro user ID", Tall);
+		Run2Menu.Words(Run2Menu.Rect("id", me1, TopLeft, TopLeft, new Vector2(wide * .32f, 0f), new Vector2(wide * .5f, Tall), TopLeft), id != "" ? id : "You get one the first time you join a Bhop Pro room", 28, TextAnchor.MiddleLeft, id != "" ? Color.white : Run2Menu.Sub);
+		if (id != "") Key(me1, wide - 170f, -10f, 150f, Tall - 20f, "Copy", null, () => { GUIUtility.systemCopyBuffer = id; Run2Settings.Say("User ID copied"); });
 
 		Note("Bhop Pro rank", 44f);
 		var sheet = Resources.Load<Texture2D>("Run2/ranks");
@@ -373,6 +412,7 @@ public class Run2Panel : MonoBehaviour
 		Tick("Inspect the knife now and then", () => Run2Look.Inspect, v => Run2Look.Inspect = v);
 		Tick("Show legs", () => Run2Look.Legs, v => Run2Look.Legs = v);
 		Tick("Show other Run\u00b2 players I use it", () => Run2Look.ShareRun2, v => { Run2Look.ShareRun2 = v; Run2Online.MarkChanged(); });
+		Tick("Solo mode  (hide other players)", () => Run2Look.Solo, v => Run2Look.Solo = v);
 		Tick("Show my replay ghost", () => Run2Look.RaceGhost, v => Run2Look.RaceGhost = v);
 		Pick("Coloured names", new[] { "Off", "Solid", "Fade", "Rainbow" }, 4, () => Run2Look.Names, v => Run2Look.Names = v);
 		Colours("Name colour", null, "Mixed", () => Run2Look.NameColour, v => Run2Look.NameColour = v);
@@ -382,17 +422,36 @@ public class Run2Panel : MonoBehaviour
 
 	void Display()
 	{
-		if (SceneManager.GetActiveScene().name == "GameScene") Key(Row("Freecam  (V)", Tall), wide - 170f, -10f, 150f, Tall - 20f, "Start", null, Run2Spectate.StartFree);
-		Tick("Third person  (B)", () => Run2Look.Third, v => Run2Look.Third = v);
+		if (SceneManager.GetActiveScene().name == "GameScene") Key(Row("Freecam  (" + Run2Keys.Name(Run2Bind.Freecam) + ")", Tall), wide - 170f, -10f, 150f, Tall - 20f, "Start", null, Run2Spectate.StartFree);
+		Tick("Third person  (" + Run2Keys.Name(Run2Bind.Third) + ")", () => Run2Look.Third, v => Run2Look.Third = v);
 		Pick("Frame limit", new[] { "Screen", "60", "90", "120", "144", "165", "240", "Unlimited" }, 4, () => Run2Look.Fps, v => Run2Look.Fps = v);
 		Pick("Field of view", new[] { "Normal", "90", "100", "110", "Bhop 60" }, 5, () => Run2Look.Fov, v => Run2Look.Fov = v);
 		Tick("Bhop Pro camera on Run Pro maps  (direct mouse)", () => Run2Look.BhopCamera, v => Run2Look.BhopCamera = v);
+		Tick("Bhop Pro movement on Run Pro maps", () => Run2Look.BhopOnPro, v => Run2Look.BhopOnPro = v);
+		Tick("Run Pro movement on Bhop Pro maps", () => Run2Look.ProOnBhop, v => Run2Look.ProOnBhop = v);
+		Note("Times with swapped movement are not saved or sent.", 44f);
 		Tick("Smooth view on Run Pro maps", () => Run2Look.Smooth, v => Run2Look.Smooth = v);
+		Tick("Auto jump and auto walk buttons  (Speedrun, Parkour, Deathrun, Surf)", () => Run2Look.AutoButtons, v => Run2Look.AutoButtons = v);
 		Tick("Respawn instantly when you die", () => Run2Look.QuickRespawn, v => Run2Look.QuickRespawn = v);
+		Tick("Show who died on Bhop Pro maps", () => Run2Look.Deaths, v => Run2Look.Deaths = v);
+		Tick("Crosshair", () => Run2Look.Crosshair, v => Run2Look.Crosshair = v);
 		Tick("Show FPS", () => Run2Look.FpsCounter, v => Run2Look.FpsCounter = v);
 		Tick("Show ping", () => Run2Look.Ping, v => Run2Look.Ping = v);
 		Tick("Show speed", () => Run2Settings.ShowSpeed, v => Run2Settings.ShowSpeed = v);
 		Tick("Show keys", () => Run2Look.Keystrokes, v => Run2Look.Keystrokes = v);
+	}
+
+	void Keys()
+	{
+		Note("Click a key, then press the new one. Esc cancels. If another action has that key, the two swap.", 44f);
+		for (int i = 0; i < Run2Keys.Labels.Length; i++)
+		{
+			int k = i;
+			var b = Key(Row(Run2Keys.Labels[i], Tall), wide - 340f, -10f, 320f, Tall - 20f, "", () => Run2Keys.Waiting == k, () => Run2Keys.Wait(k));
+			var words = b.GetComponentInChildren<Text>();
+			refresh.Add(() => words.text = Run2Keys.Waiting == k ? "PRESS A KEY" : Run2Keys.Name((Run2Bind)k));
+		}
+		Key(Row("", Tall), 10f, -10f, 300f, Tall - 20f, "Reset all", null, Run2Keys.Reset);
 	}
 
 	void Music()
@@ -425,10 +484,11 @@ public class Run2Panel : MonoBehaviour
 		Key(r, 320f, -10f, 300f, Tall - 20f, "Reset all", null, () => { for (int i = 0; i < Run2Hud.Names.Length; i++) Run2Hud.Reset(i); });
 	}
 
-	int part = -1;
+	int part = -1, keysShown;
 
 	void Update()
 	{
+		if (keysShown != Run2Keys.Version) { keysShown = Run2Keys.Version; Did(); }
 		if (tab != HudTab || part == Run2Hud.Selected) return;
 		part = Run2Hud.Selected;
 		Did();

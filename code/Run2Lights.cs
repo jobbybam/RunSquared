@@ -12,6 +12,7 @@ public static class Run2Lights
 	static bool probe, changedQuality;
 	static Color flat;
 	static Material sky;
+	public static Material Own;
 	static SphericalHarmonicsL2 around;
 	static int oldPixel, oldCascades;
 	static float oldDistance;
@@ -47,11 +48,10 @@ public static class Run2Lights
 		for (int i = 0; i < 27; i++) around[i / 9, i % 9] = sh[i];
 		if (probe && sh.Sum(x => Mathf.Abs(x)) < .05f)
 		{
-
 			probe = false;
 			if (p.Length == 4 && flat.r < .22f && flat.b < .27f) flat = new Color(.69f, .74f, .8f);
 		}
-		sky = Sky(p[3]);
+		sky = Own != null ? Own : Sky(p[3]);
 		Apply(true);
 		RenderSettings.fog = false;
 
@@ -89,6 +89,38 @@ public static class Run2Lights
 		QualitySettings.pixelLightCount = Mathf.Max(oldPixel, 4);
 		QualitySettings.shadowCascades = 2;
 		QualitySettings.shadowDistance = 120f;
+	}
+
+	public static void Day(Transform root, string skyName, Color around1, Color sunColor, float power, Quaternion way)
+	{
+		Leave();
+		Has = true;
+		probe = false;
+		flat = around1;
+		Own = null;
+		sky = Sky(skyName);
+		Apply(true);
+		RenderSettings.fog = false;
+		foreach (var l in Object.FindObjectsOfType<Light>()) l.cullingMask &= ~(1 << Layer);
+		var sun = new GameObject("sun").AddComponent<Light>();
+		sun.transform.SetParent(root, false);
+		sun.transform.rotation = way;
+		sun.type = LightType.Directional;
+		sun.color = sunColor;
+		sun.intensity = power;
+		sun.shadows = LightShadows.Soft;
+		sun.shadowStrength = .8f;
+		sun.renderMode = LightRenderMode.ForcePixel;
+		sun.cullingMask = 1 << Layer;
+		oldPixel = QualitySettings.pixelLightCount;
+		oldCascades = QualitySettings.shadowCascades;
+		oldDistance = QualitySettings.shadowDistance;
+		oldShadows = QualitySettings.shadows;
+		changedQuality = true;
+		QualitySettings.shadows = ShadowQuality.All;
+		QualitySettings.pixelLightCount = Mathf.Max(oldPixel, 2);
+		QualitySettings.shadowCascades = 2;
+		QualitySettings.shadowDistance = 110f;
 	}
 
 	public static void Apply(bool skyFromMap)

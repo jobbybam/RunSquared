@@ -124,6 +124,7 @@ public class Run2Arms
 		if (knife == shown) return;
 		shown = knife;
 		var skin = Run2Knives.Get(knife);
+		if (skin != null && skin.kind == Run2Knives.Gun) return;
 		bool painted = skin != null && skin.mats.Length > 0;
 		int kind = skin != null ? skin.kind : 0, model = painted ? Models[kind] : knife;
 		foreach (var k in knives)
@@ -252,7 +253,6 @@ public class Run2Arms
 		if (family == 4)
 		{
 			sword.Step(dt, move, turn);
-
 			if (eye != null) hold.localScale = new Vector3(1f, 1f, Mathf.Tan(30f * Mathf.Deg2Rad) / Mathf.Tan(eye.fieldOfView * .5f * Mathf.Deg2Rad));
 		}
 		else Slash(dt);

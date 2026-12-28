@@ -72,6 +72,7 @@ public class Run2Spectate : MonoBehaviour
 	static readonly Vector2 Mid = new Vector2(.5f, .5f);
 	static Run2Spectate me;
 
+	bool loading;
 	bool on, behind, free;
 	float flyYaw, flyPitch, flySpeed = 12f, sense = 2f;
 	int offFrame = -9, at;
@@ -84,6 +85,16 @@ public class Run2Spectate : MonoBehaviour
 	Text who, rank, time, total, fast, count;
 
 	public static bool On { get { return me != null && (me.on || Time.frameCount <= me.offFrame + 1); } }
+
+	public static Run2Online.Person Eyes1 { get { return me != null && me.on && !me.free && me.at < me.list.Count && me.list[me.at].net != null ? Run2Online.Of(me.list[me.at].net) : null; } }
+
+	public static void WatchPlayer(NetworkPlayerMp n)
+	{
+		if (me == null || n == null) return;
+		me.Begin(null);
+		int i = me.on ? me.list.FindIndex(t => t.net == n) : -1;
+		if (i >= 0) me.Pick(i - me.at);
+	}
 
 	public static bool Behind { get { return me != null && me.on && (me.behind || me.free); } }
 
@@ -100,7 +111,7 @@ public class Run2Spectate : MonoBehaviour
 		if (m == LoadSceneMode.Additive) return;
 		StopAllCoroutines();
 		asking.Clear();
-		on = free = false;
+		on = free = loading = false;
 		chosen = null;
 		root = null;
 		hidden.Clear();
@@ -122,7 +133,7 @@ public class Run2Spectate : MonoBehaviour
 	{
 		string file = DemoFile(s);
 		Run2Replay r = null;
-		Run2Settings.Say("Loading " + s.nick + "'s run...");
+		if (!on) Run2Settings.Say("Loading " + s.nick + "'s run...");
 		if (Plain(file))
 			using (var q = UnityWebRequest.Get(DemoAddress + file))
 			{
@@ -136,7 +147,9 @@ public class Run2Spectate : MonoBehaviour
 			}
 		if (r == null)
 		{
+			loading = false;
 			Run2Settings.Say("That run could not be loaded");
+			if (on) yield break;
 			var held = FindObjectOfType<FirstPersonController>(true);
 			if (held != null && !held.enabled && !Run2Board.On) Run2Hold.Off();
 			yield break;
@@ -146,13 +159,36 @@ public class Run2Spectate : MonoBehaviour
 		Begin(new Target { replay = r, name = s.nick });
 	}
 
+	public static IEnumerator Get(Run2Online.Score s, Action<Run2Replay> got)
+	{
+		string file = DemoFile(s);
+		if (!Plain(file)) yield break;
+		using (var q = UnityWebRequest.Get(DemoAddress + file))
+		{
+			q.timeout = 12;
+			yield return q.SendWebRequest();
+			if (q.result != UnityWebRequest.Result.Success) yield break;
+			try { got(Run2Replay.Read(Run2Replay.Unpack(q.downloadHandler.data), Run2Maps.Offset)); }
+			catch (Exception e) { Debug.LogWarning("[RUN2] replay not read: " + e.Message); }
+		}
+	}
+
 	static readonly Dictionary<string, bool> known = new Dictionary<string, bool>();
 	static readonly HashSet<string> asking = new HashSet<string>();
 	static readonly Dictionary<string, float> later = new Dictionary<string, float>();
 
 	static bool Plain(string file) { return System.Text.RegularExpressions.Regex.IsMatch(file, @"^[A-Za-z0-9_\-./]+$") && !file.Contains(".."); }
 
-	static string DemoFile(Run2Online.Score s) { return s.demo.EndsWith(".gz") ? s.demo : s.demo + ".json.gz"; }
+	static readonly Dictionary<string, string> called = new Dictionary<string, string>();
+	static readonly HashSet<string> missing = new HashSet<string>();
+
+	static string DemoFile(Run2Online.Score s) { string n; return called.TryGetValue(s.demo, out n) ? n : DemoNames(s.demo)[0]; }
+
+	static string[] DemoNames(string demo)
+	{
+		string n = demo.StartsWith(Demos) ? demo.Substring(Demos.Length) : demo.TrimStart('/');
+		return n.EndsWith(".gz") ? new[] { n } : n.EndsWith(".json") ? new[] { n + ".gz", n } : new[] { n + ".json.gz", n, n + ".json", n + ".gz" };
+	}
 
 	static string GhostUrl(GhostDoc g)
 	{
@@ -161,7 +197,20 @@ public class Run2Spectate : MonoBehaviour
 		return from != "" && Plain(g.filename) ? from + g.filename : "";
 	}
 
-	public static bool Ready(Run2Online.Score s) { return s != null && !string.IsNullOrEmpty(s.demo) && Plain(DemoFile(s)) && There(DemoAddress + DemoFile(s)); }
+	public static bool Ready(Run2Online.Score s)
+	{
+		if (s == null || string.IsNullOrEmpty(s.demo) || missing.Contains(s.demo)) return false;
+		foreach (var n in DemoNames(s.demo))
+		{
+			bool yes = false;
+			if (!Plain(n)) continue;
+			if (There(DemoAddress + n)) { called[s.demo] = n; return true; }
+			if (!known.TryGetValue(DemoAddress + n, out yes)) return false;
+		}
+		missing.Add(s.demo);
+		if (missing.Count <= 5) Debug.Log("[RUN2] no recording found for " + s.demo);
+		return false;
+	}
 
 	public static bool Ready(GhostDoc g) { return g != null && There(GhostUrl(g)); }
 
@@ -252,7 +301,7 @@ public class Run2Spectate : MonoBehaviour
 					catch (Exception e) { Debug.LogWarning("[RUN2] run not read: " + e.Message); }
 				}
 			}
-		if (r == null) { Run2Settings.Say("That run could not be loaded"); yield break; }
+		if (r == null) { loading = false; Run2Settings.Say("That run could not be loaded"); yield break; }
 		r.nick = g.nick;
 		r.place = place;
 		Begin(new Target { replay = r, name = g.nick });
@@ -270,7 +319,17 @@ public class Run2Spectate : MonoBehaviour
 
 	void Begin(Target run)
 	{
+		if (Run2Race.On) { Run2Settings.Say("Not during a race"); return; }
+		if (on)
+		{
+			Unhide();
+			if (root != null) Destroy(root.gameObject);
+			root = null;
+			if (cam != null) { cam.localPosition = camHome; cam.localRotation = Quaternion.identity; }
+			on = free = false;
+		}
 		if (!Eyes()) return;
+		loading = false;
 		chosen = run;
 		at = 0;
 		Gather();
@@ -297,6 +356,7 @@ public class Run2Spectate : MonoBehaviour
 
 	void BeginFree()
 	{
+		if (Run2Race.On) { Run2Settings.Say("Not during a race"); return; }
 		if (!Eyes()) return;
 		Vector3 at = cam.position, look = cam.eulerAngles;
 		on = free = true;
@@ -315,7 +375,7 @@ public class Run2Spectate : MonoBehaviour
 		root = Run2Menu.NewCanvas("Run2 freecam", 5);
 		var bottom = new Vector2(.5f, 0f);
 		var bar = Run2Menu.Round("keys", root, bottom, bottom, new Vector2(0f, 26f), new Vector2(1240f, 58f), bottom, new Color(.06f, .06f, .06f, .78f));
-		Run2Menu.Words(bar, "WASD move     Space up     Ctrl down     Shift faster     Wheel speed     V leave", 27, TextAnchor.MiddleCenter, Color.white);
+		Run2Menu.Words(bar, Run2Keys.Name(Run2Bind.Forward) + " " + Run2Keys.Name(Run2Bind.Left) + " " + Run2Keys.Name(Run2Bind.Back) + " " + Run2Keys.Name(Run2Bind.Right) + " move     " + Run2Keys.Name(Run2Bind.Jump) + " up     Ctrl down     Shift faster     Wheel speed     " + Run2Keys.Name(Run2Bind.Freecam) + " leave", 27, TextAnchor.MiddleCenter, Color.white);
 	}
 
 	void Fly()
@@ -333,9 +393,9 @@ public class Run2Spectate : MonoBehaviour
 		if (!Run2Settings.Open && !Run2Settings.Typing)
 		{
 			flySpeed = Mathf.Clamp(flySpeed * (1f + Input.mouseScrollDelta.y * .12f), 1f, 120f);
-			way.x = (Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.A) ? 1f : 0f);
-			way.z = (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 1f : 0f);
-			way = turn * way + Vector3.up * ((Input.GetKey(KeyCode.Space) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftControl) ? 1f : 0f));
+			way.x = (Run2Keys.Held(Run2Bind.Right) ? 1f : 0f) - (Run2Keys.Held(Run2Bind.Left) ? 1f : 0f);
+			way.z = (Run2Keys.Held(Run2Bind.Forward) ? 1f : 0f) - (Run2Keys.Held(Run2Bind.Back) ? 1f : 0f);
+			way = turn * way + Vector3.up * ((Run2Keys.Held(Run2Bind.Jump) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftControl) ? 1f : 0f));
 		}
 		float fast = Input.GetKey(KeyCode.LeftShift) ? 3f : 1f;
 		cam.SetPositionAndRotation(cam.position + Vector3.ClampMagnitude(way, 1f) * flySpeed * fast * Time.unscaledDeltaTime, turn);
@@ -369,6 +429,35 @@ public class Run2Spectate : MonoBehaviour
 		int i = now != null ? list.IndexOf(now) : -1;
 		if (i >= 0) at = i;
 		else if (now != null && list.Count > 0) { at = Mathf.Min(at, list.Count - 1); if (on) Pick(0); }
+	}
+
+	public static List<GameNetwork.ScoreData> RunProAll;
+
+	bool OnBoard { get { return chosen != null && at < list.Count && list[at] == chosen && chosen.replay.place > 0; } }
+
+	static int Places { get { return Run2Maps.Active ? Run2Online.Scores.Count : RunProAll == null ? 0 : RunProAll.Count; } }
+
+	static bool HasRun(int place) { return Run2Maps.Active ? Ready(Run2Online.Scores[place - 1]) : Ready(GhostOf(RunProAll[place - 1])); }
+
+	static int PlaceOf(string nick)
+	{
+		return 1 + (Run2Maps.Active ? Run2Online.Scores.FindIndex(s => s.nick == nick) : RunProAll == null ? -1 : RunProAll.FindIndex(s => s.nick == nick));
+	}
+
+	void Warm() { for (int i = -4; i <= 4; i++) { int p = chosen.replay.place + i; if (i != 0 && p > 0 && p <= Places) HasRun(p); } }
+
+	void Step(int way)
+	{
+		if (!OnBoard) { Pick(way); return; }
+		if (loading) return;
+		for (int p = chosen.replay.place + way; p > 0 && p <= Places && p <= 100; p += way)
+		{
+			if (!HasRun(p)) continue;
+			loading = true;
+			if (Run2Maps.Active) StartCoroutine(Fetch(Run2Online.Scores[p - 1], p)); else StartCoroutine(FetchGhost(GhostOf(RunProAll[p - 1]), p));
+			return;
+		}
+		Run2Settings.Say(way < 0 ? "No recorded run above this one" : "No recorded run found below this one yet");
 	}
 
 	void Pick(int step)
@@ -411,8 +500,8 @@ public class Run2Spectate : MonoBehaviour
 		var back = Run2Menu.Box("back", root, br, br, new Vector2(0f, 30f), new Vector2(230f, 84f), br, dark);
 		Run2Menu.Words(back, "BACK  <size=24>Esc</size>", 38, TextAnchor.MiddleCenter, Color.white);
 		Run2Menu.Click(back.gameObject.AddComponent<Button>(), End);
-		Arrow("previous", "<  <size=24>A</size>", -330f, -1);
-		Arrow("next", "<size=24>D</size>  >", 330f, 1);
+		Arrow("previous", "<  <size=24>" + Run2Keys.Name(Run2Bind.Left) + "</size>", -330f, -1);
+		Arrow("next", "<size=24>" + Run2Keys.Name(Run2Bind.Right) + "</size>  >", 330f, 1);
 		var mid = Run2Menu.Box("count", root, bottom, bottom, new Vector2(0f, 30f), new Vector2(480f, 84f), bottom, dark);
 		count = Run2Menu.Words(mid, "", 28, TextAnchor.MiddleCenter, Color.white);
 	}
@@ -430,7 +519,7 @@ public class Run2Spectate : MonoBehaviour
 		var bottom = new Vector2(.5f, 0f);
 		var b = Run2Menu.Box(name, root, bottom, bottom, new Vector2(x, 30f), new Vector2(150f, 84f), bottom, new Color(.06f, .06f, .06f, .78f));
 		Run2Menu.Words(b, words, 44, TextAnchor.MiddleCenter, Color.white);
-		Run2Menu.Click(b.gameObject.AddComponent<Button>(), () => Pick(step));
+		Run2Menu.Click(b.gameObject.AddComponent<Button>(), () => Step(step));
 	}
 
 	void Update()
@@ -439,23 +528,23 @@ public class Run2Spectate : MonoBehaviour
 		bool keys = !Run2Settings.Open && !Run2Settings.Typing;
 		if (!on)
 		{
-			if (keys && Input.GetKeyDown(KeyCode.T) && FindObjectOfType<SettingsCanvas>() == null) Begin(null);
-			else if (keys && Input.GetKeyDown(KeyCode.L)) WatchTop();
-			else if (keys && Input.GetKeyDown(KeyCode.V) && FindObjectOfType<SettingsCanvas>() == null) StartFree();
+			if (keys && Run2Keys.Down(Run2Bind.Spectate) && FindObjectOfType<SettingsCanvas>() == null) Begin(null);
+			else if (keys && Run2Keys.Down(Run2Bind.WatchTop)) WatchTop();
+			else if (keys && Run2Keys.Down(Run2Bind.Freecam) && FindObjectOfType<SettingsCanvas>() == null) StartFree();
 			return;
 		}
 		if (free)
 		{
-			if (keys && (Input.GetKeyDown(KeyCode.V) || Input.GetKeyDown(KeyCode.Escape))) End();
+			if (keys && (Run2Keys.Down(Run2Bind.Freecam) || Input.GetKeyDown(KeyCode.Escape))) End();
 			return;
 		}
-		if ((look -= Time.unscaledDeltaTime) <= 0f) { look = .5f; Gather(); if (list.Count > 0) Hide(); }
+		if ((look -= Time.unscaledDeltaTime) <= 0f) { look = .5f; Gather(); if (list.Count > 0) Hide(); if (OnBoard) Warm(); }
 		if (list.Count == 0) { Run2Settings.Say("Nobody left to spectate"); End(); return; }
 		if (!keys) return;
-		if (Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.Escape)) { End(); return; }
-		if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow)) Pick(-1);
-		if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow)) Pick(1);
-		if (Input.GetKeyDown(KeyCode.Space)) { behind = !behind; Unhide(); Hide(); }
+		if (Run2Keys.Down(Run2Bind.Spectate) || Input.GetKeyDown(KeyCode.Escape)) { End(); return; }
+		if (Run2Keys.Down(Run2Bind.Left) || Input.GetKeyDown(KeyCode.LeftArrow)) Step(-1);
+		if (Run2Keys.Down(Run2Bind.Right) || Input.GetKeyDown(KeyCode.RightArrow)) Step(1);
+		if (Run2Keys.Down(Run2Bind.Jump)) { behind = !behind; Unhide(); Hide(); }
 	}
 
 	static string Clock(float s)
@@ -504,12 +593,13 @@ public class Run2Spectate : MonoBehaviour
 
 		bool run = t.replay != null;
 		who.text = t.name;
-		rank.text = !run ? "In your room" : t.replay.place > 0 ? (Run2Maps.Active ? "World Ranking   " : "Best Times   #") + t.replay.place : "Saved on this PC";
+		int spot = run ? t.replay.place : PlaceOf(t.name);
+		rank.text = spot > 0 ? (Run2Maps.Active ? "World Ranking   #" : "Best Times   #") + spot : run ? "Saved on this PC" : "In your room";
 		time.text = run ? Clock(Mathf.Min(clock, t.replay.Length)) : "LIVE";
 		total.text = run ? Clock(t.replay.Length) : "";
 		fast.transform.parent.parent.gameObject.SetActive(Run2Maps.Active);
 		fast.text = Mathf.RoundToInt(speed * BhopMotor.ShownSpeed).ToString();
-		count.text = at + 1 + " / " + list.Count + "     Space: " + (behind ? "their eyes" : "from behind");
+		count.text = (OnBoard ? "#" + t.replay.place + " of " + Places : at + 1 + " / " + list.Count) + "     " + Run2Keys.Name(Run2Bind.Jump) + ": " + (behind ? "their eyes" : "from behind");
 	}
 }
 
@@ -531,6 +621,7 @@ public class Run2WatchRow : MonoBehaviour
 
 	public static void Add(GameObject row, Text nick, GameNetwork.ScoreData s, int place)
 	{
+		if (s.nick == Run2Online.MyNick) Run2Custom.Stamp(nick);
 		Add(row, nick, () => Run2Spectate.Ready(Run2Spectate.GhostOf(s)), () => Run2Spectate.WatchGhost(Run2Spectate.GhostOf(s), place));
 	}
 
@@ -552,7 +643,7 @@ public class Run2WatchRow : MonoBehaviour
 		look = .25f;
 		if (!Seen() || !ready()) return;
 		enabled = false;
-		float wide = Mathf.Min(nick.preferredWidth, nick.rectTransform.rect.width);
+		float wide = Mathf.Min(nick.preferredWidth, nick.rectTransform.rect.width) + (nick.transform.Find("own face") != null ? 56f : 0f);
 		var left = new Vector2(0f, .5f);
 		var b = Run2Menu.Round("watch", nick.transform, left, left, new Vector2(wide + 20f, 0f), new Vector2(140f, 46f), left, Run2Menu.Grey);
 		b.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;

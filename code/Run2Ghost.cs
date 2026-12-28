@@ -95,7 +95,7 @@ public class Run2Ghost : MonoBehaviour
 		if (me == null || !me.running) return;
 		me.running = false;
 		int ms = me.steps * 20;
-		if (me.broken || me.run.Count < 10 || me.run.Count >= MaxSpots || me.key.Length < 3 || me.bestMs > 0 && ms >= me.bestMs) return;
+		if (Run2Swap.Dirty || me.broken || me.run.Count < 10 || me.run.Count >= MaxSpots || me.key.Length < 3 || me.bestMs > 0 && ms >= me.bestMs) return;
 		me.best = new List<Spot>(me.run);
 		me.bestMs = ms;
 		me.Write();
@@ -145,28 +145,30 @@ public class Run2Ghost : MonoBehaviour
 		catch (IOException e) { Debug.LogWarning("[RUN2] ghost not read: " + e.Message); }
 	}
 
-	bool Make()
+	bool Make() { return (Mine = Copy("you")) != null; }
+
+	public static GhostPlayer Copy(string nick)
 	{
 		var spawner = FindObjectOfType<GhostSpawner>();
-		if (spawner == null || spawner.ghostPlayer == null) return false;
+		if (spawner == null || spawner.ghostPlayer == null) return null;
 		bool was = spawner.ghostPlayer.activeSelf;
 		spawner.ghostPlayer.SetActive(false);
 		var go = Instantiate(spawner.ghostPlayer);
 		spawner.ghostPlayer.SetActive(was && !Run2Maps.Active);
-		go.name = "Run2 own ghost";
-		Mine = go.GetComponent<GhostPlayer>();
-		Mine.playing = false;
-		Mine.nick = "you";
+		go.name = "Run2 ghost " + nick;
+		var g = go.GetComponent<GhostPlayer>();
+		g.playing = false;
+		g.nick = nick;
 		foreach (var c in go.GetComponentsInChildren<Collider>(true)) c.enabled = false;
 		foreach (var b in go.GetComponentsInChildren<Rigidbody>(true)) b.isKinematic = true;
-		if (Mine.ghostLevelText != null) Mine.ghostLevelText.gameObject.SetActive(false);
-		if (Mine.ghostLevelImage != null) Mine.ghostLevelImage.gameObject.SetActive(false);
-		return true;
+		if (g.ghostLevelText != null) g.ghostLevelText.gameObject.SetActive(false);
+		if (g.ghostLevelImage != null) g.ghostLevelImage.gameObject.SetActive(false);
+		return g;
 	}
 
 	void Update()
 	{
-		bool want = Run2Look.RaceGhost && running && best.Count > 10 && fpc != null;
+		bool want = Run2Look.RaceGhost && !Run2Race.On && !Run2Fight.On && running && best.Count > 10 && fpc != null;
 		if (Mine == null && (!want || !Make())) return;
 		float t = (Mathf.Max(0, steps - 1) + Mathf.Clamp01((Time.time - stepTime) / Time.fixedDeltaTime)) * .5f;
 		int i = (int)t;

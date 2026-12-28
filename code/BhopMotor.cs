@@ -79,7 +79,9 @@ public class BhopMotor : MonoBehaviour
 
 	public static bool Step(FirstPersonController f)
 	{
-		if (!Run2Maps.Active)
+		bool bhop = Run2Swap.Bhop(f.transform.position);
+		Run2Swap.Mark(f, bhop);
+		if (!bhop)
 		{
 			if (current != null) current.Stop();
 			turned = 0f;
@@ -184,17 +186,18 @@ public class BhopMotor : MonoBehaviour
 		RaycastHit floor;
 		bool grounded = Grounded(centre, out floor);
 		var ride = grounded && Run2Maps.Active ? floor.collider.GetComponentInParent<Run2Carry>() : null;
-		bool jump = fpc.input.jump || fpc.m_Jump;
+		bool jump = fpc.input.jump || fpc.m_Jump || Run2Auto.Jump;
 		fpc.m_Jump = false;
 		jumpHeld = jump;
 		float look = Mathf.Abs(turned) / DegreesPerLook * PhoneFrame * MouseBoost;
 		turned = 0f;
 
 		var profile = Profiles[Run2Maps.Active ? Run2Maps.Profile : 0];
+		if (Run2Far.On) profile.maxSpeed = profile.swipeCap = 1e6f;
 		if (free) profile.riseLimit = profile.fallLimit = 1e6f;
 
 		Vector3 shift;
-		Vector3 v = Compute(profile, ref state, f, Digital(fpc.input.direction.x), Digital(fpc.input.direction.z), look, jump, grounded, Time.fixedDeltaTime, out shift);
+		Vector3 v = Compute(profile, ref state, f, Digital(fpc.input.direction.x), Run2Auto.Walk && Digital(fpc.input.direction.z) == 0f ? 1f : Digital(fpc.input.direction.z), look, jump, grounded, Time.fixedDeltaTime, out shift);
 
 		if (ride != null) shift += ride.Moved(floor.point);
 		viewFrom = pos;
@@ -246,9 +249,7 @@ public class BhopMotor : MonoBehaviour
 		if (zone.kind == 'N') return;
 		if (zone.kind == 'J')
 		{
-
 			if (!jumpHeld && zone.value * .1f < Profiles[Run2Maps.Profile].jump) return;
-
 			if (lastPad != c.collider || steps - padStep > 1 || pad != 0) { pad += zone.value; pushes++; }
 			lastPad = c.collider;
 			free = Run2Maps.Current == "SurfSki";
@@ -256,12 +257,12 @@ public class BhopMotor : MonoBehaviour
 		}
 		else if (zone.kind == 'W') wallLimit = zone.value;
 		else if (zone.kind == 'S') wallSlow = zone.value;
+		else if (zone.kind == 'B') Run2Mover.Press(zone.value);
 		else Run2Maps.Touch(zone.kind);
 	}
 
 	static bool Grounded(Vector3 centre, out RaycastHit floor)
 	{
-
 		return Physics.Raycast(centre, Vector3.down, out floor, GroundRay, ~(1 << 2), QueryTriggerInteraction.Ignore);
 	}
 
@@ -335,7 +336,6 @@ public class BhopMotor : MonoBehaviour
 			if (!Run2Maps.Active && asked > .5f && asked != lastPushY) state.velocity.y = asked;
 			if (moved.sqrMagnitude > .25f)
 			{
-
 				lastPlaced = player.position;
 				canSmooth = false;
 				fpc.m_MoveDir = state.velocity;
@@ -355,11 +355,10 @@ public class BhopMotor : MonoBehaviour
 			Quaternion look;
 			if (Run2Maps.Active && Run2Maps.InPortal(to + Vector3.up * BodyUp, out exit, out look))
 			{
-				float ahead = state.velocity.x * state.facing.x + state.velocity.z * state.facing.y;
-				Vector3 way = look * Vector3.forward;
+				Vector3 seen = Quaternion.Inverse(Quaternion.Euler(0f, player.eulerAngles.y, 0f)) * new Vector3(state.velocity.x, 0f, state.velocity.z), way = look * seen;
 				player.SetPositionAndRotation(exit - Vector3.up * BodyUp, look);
 				fpc.m_MouseLook.SetLook(look, Quaternion.identity);
-				state.velocity = new Vector3(way.x * ahead, state.velocity.y, way.z * ahead);
+				state.velocity = Run2Maps.Stopped() ? Vector3.zero : new Vector3(way.x, state.velocity.y, way.z);
 				state.facing = Vector2.zero;
 				turned = 0f;
 				to = lastPlaced = player.position;
@@ -374,13 +373,11 @@ public class BhopMotor : MonoBehaviour
 
 	void FixedUpdate()
 	{
-
 		if (running && Time.fixedTime - stepTime > .03f && !rb.isKinematic) rb.isKinematic = true;
 	}
 
 	void LateUpdate()
 	{
-
 		if (!running || camOffset == null || player == null) return;
 		Vector3 behind = Vector3.zero;
 		if (canSmooth) behind = (viewFrom - player.position) * (1f - Mathf.Clamp01((Time.time - stepTime) / Time.fixedDeltaTime));

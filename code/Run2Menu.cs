@@ -280,7 +280,7 @@ public static class Run2Menu
 
 public class Run2MapPage : MonoBehaviour
 {
-	static readonly string[] Titles = { "SPEEDRUN", "KZ", "SURF", "PARKOUR", "DEATHRUN", "CASUAL" };
+	static readonly string[] Titles = { "SPEEDRUN", "KZ", "SURF", "PARKOUR", "DEATHRUN", "CASUAL", "FIGHT" };
 	static int group;
 
 	public int Tab;
@@ -324,11 +324,14 @@ public class Run2MapPage : MonoBehaviour
 		for (int n = 0; n < used.Length; n++)
 		{
 			int k = used[n];
-			var t = Run2Menu.Box("tab " + Titles[k], root, top, top, new Vector2((n - (used.Length - 1) / 2f) * 310f, -166f), new Vector2(300f, 66f), top, Run2Menu.Dark);
+			var t = Run2Menu.Box("tab " + Titles[k], root, top, top, new Vector2((n - used.Length / 2f) * 232f, -166f), new Vector2(224f, 66f), top, Run2Menu.Dark);
 			tabs[k] = t.GetComponent<Image>();
-			tabWords[k] = Run2Menu.Words(t, Titles[k] + "  " + Run2Maps.List(k).Length, 30, TextAnchor.MiddleCenter, Color.white);
+			tabWords[k] = Run2Menu.Words(t, Titles[k] + (k == 6 ? "" : "  " + Run2Maps.List(k).Length), 25, TextAnchor.MiddleCenter, Color.white);
 			t.gameObject.AddComponent<Button>().onClick.AddListener(() => { group = k; if (mapList != null) mapList.StopSearch(); Pick(k); });
 		}
+		var race = Run2Menu.Box("tab RACE", root, top, top, new Vector2(used.Length / 2f * 232f, -166f), new Vector2(224f, 66f), top, Run2Menu.Grey);
+		Run2Menu.Words(race, "RACE", 25, TextAnchor.MiddleCenter, Color.white).fontStyle = FontStyle.Bold;
+		Run2Menu.Click(race.gameObject.AddComponent<Button>(), Run2Race.Menu);
 		var view = Run2Menu.Box("maps", root, Vector2.zero, Vector2.one, new Vector2(0f, -120f), new Vector2(-60f, -270f), mid, Color.clear);
 		view.gameObject.AddComponent<RectMask2D>();
 		scroll = view.gameObject.AddComponent<ScrollRect>();
@@ -338,7 +341,24 @@ public class Run2MapPage : MonoBehaviour
 		scroll.viewport = view;
 	}
 
+	public static bool Return;
+
+	public static void Returning()
+	{
+		if (!Return || me == null || SceneManager.GetActiveScene().name != "MenuScene") return;
+		Return = false;
+		if (Run2Maps.Kind >= 0 && Run2Maps.Kind < Titles.Length) group = Run2Maps.Kind;
+		me.Show();
+	}
+
 	static string Plain(string s) { return new string(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray()); }
+
+	public static bool Open()
+	{
+		if (me == null) return false;
+		me.Show();
+		return true;
+	}
 
 	public static bool Search(string text)
 	{
@@ -386,7 +406,6 @@ public class Run2MapPage : MonoBehaviour
 
 	void LateUpdate()
 	{
-
 		if (!others.Any(o => o.activeSelf)) return;
 		gameObject.SetActive(false);
 		var t = main.leftNavButtons[Tab];
@@ -439,8 +458,9 @@ public class Run2MapPage : MonoBehaviour
 			string[] about;
 			info.TryGetValue(m, out about);
 			if (tileOf == null) { Debug.LogWarning("[RUN2] the game's map tile was not found"); return; }
-			var tile = CanvasMapList.AddNewElement(tileOf, list, about != null ? "Goal " + about[1] + " s" : "", Run2Settings.Nice(about != null ? about[2] : m).Replace('-', ' '), best == "" ? "Not finished yet" : "Best " + best);
+			var tile = CanvasMapList.AddNewElement(tileOf, list, about != null ? "Goal " + about[1] + " s" : "", Run2Settings.Nice(about != null ? about[2] : m).Replace('-', ' '), Run2Fight.Is(m) ? "Fight friends or bots" : Run2Far.Is(m) ? "No speed limit" : best == "" ? "Not finished yet" : "Best " + best);
 			tile.name = m;
+			if (!Run2Fight.Is(m) && !Run2Far.Is(m)) Run2Stars.Row(tile, Vector2.zero, new Vector2(72f, 106f), 34f, Run2Stars.Count(m, PlayerPrefs.GetInt("run2_best_" + m, 0)));
 			foreach (var b in tile.GetComponentsInChildren<Button>(true))
 			{
 				b.onClick = new Button.ButtonClickedEvent();
@@ -484,15 +504,18 @@ public class Run2JoinChoice : MonoBehaviour
 		var back = Run2Menu.Box("Run2 join choice", transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, mid, Run2Menu.Back);
 		ask = back.gameObject;
 		Run2Menu.Words(Run2Menu.Rect("title", back, mid, mid, new Vector2(0f, 230f), new Vector2(1000f, 90f), mid), "WHICH GAME IS THE CODE FOR?", 48, TextAnchor.MiddleCenter, Color.white);
-		Option(back, "BHOP PRO", new Vector2(-260f, 40f), new Vector2(480f, 200f), Run2Menu.Grey, () => Choose(true));
-		Option(back, "RUN PRO", new Vector2(260f, 40f), new Vector2(480f, 200f), Run2Menu.Grey, () => Choose(false));
-		Option(back, "CLOSE", new Vector2(0f, -170f), new Vector2(300f, 100f), new Color(1f, 1f, 1f, .08f), () =>
-		{
-			var close = transform.Find("btnClose");
-			var own = close != null ? close.GetComponent<Button>() : null;
-			if (own != null) own.onClick.Invoke();
-			gameObject.SetActive(false);
-		});
+		Option(back, "PRIVATE ROOM", new Vector2(430f, 40f), new Vector2(400f, 200f), Run2Menu.Grey, () => { CloseWindow(); Run2RoomPage.Show(); });
+		Option(back, "BHOP PRO", new Vector2(-430f, 40f), new Vector2(400f, 200f), Run2Menu.Grey, () => Choose(true));
+		Option(back, "RUN PRO", new Vector2(0f, 40f), new Vector2(400f, 200f), Run2Menu.Grey, () => Choose(false));
+		Option(back, "CLOSE", new Vector2(0f, -170f), new Vector2(300f, 100f), new Color(1f, 1f, 1f, .08f), CloseWindow);
+	}
+
+	void CloseWindow()
+	{
+		var close = transform.Find("btnClose");
+		var own = close != null ? close.GetComponent<Button>() : null;
+		if (own != null) own.onClick.Invoke();
+		gameObject.SetActive(false);
 	}
 
 	static void Option(Transform on, string words, Vector2 at, Vector2 size, Color c, UnityEngine.Events.UnityAction click)

@@ -148,7 +148,6 @@ public class Run2World : MonoBehaviour
 		if (prefs == null) prefs = Resources.FindObjectsOfTypeAll<PrefsSO>().FirstOrDefault();
 		var r = RadioSystem.i;
 		RadioLoop(r);
-
 		if (playing && r != null && r.activeSource != null && r.activeSource.isPlaying)
 		{
 			if (r.pauseManual) skipped = true;

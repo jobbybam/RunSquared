@@ -26,6 +26,7 @@ public class Run2View : MonoBehaviour
 	int shownKnife = -1;
 	SkinnedMeshRenderer[] runProArms;
 	Run2Arms arms;
+	Run2Gun gun;
 	float look, baseFov, sx, svx, sy, svy, sz, svz, dip, dipSpeed, amount, step, air, fallSpeed, breath, next = 5f, clipTime;
 	int clip = -1;
 	Vector3 before;
@@ -46,12 +47,25 @@ public class Run2View : MonoBehaviour
 	{
 		if (me == null || me.hand == null) return;
 		Run2Look.ShowHands = true;
+		if (me.HasGun) { me.gun.Inspect(); return; }
 		if (Run2Look.Gloves && me.arms != null) { me.arms.Inspect(me.turn++); return; }
 		me.clip = Pick((me.clip < 0 ? Random.Range(0, 3) : me.clip + 1) % 3);
 		me.clipTime = 0f;
 	}
 
-	public static void SwingNow() { if (me != null && me.arms != null && Run2Look.ShowHands) me.arms.Swing(); }
+	bool HasGun { get { return gun != null && gun.root.gameObject.activeInHierarchy; } }
+
+	public static void SwingNow() { if (me != null && !me.HasGun && me.arms != null && Run2Look.ShowHands) me.arms.Swing(); }
+
+	public static int Rounds { get { return me != null && me.gun != null ? me.gun.Rounds : 20; } }
+
+	public static bool Armed { get { return me != null && me.HasGun; } }
+
+	public static bool Reloading { get { return me != null && me.HasGun && me.gun.Reloading; } }
+
+	public static void ReloadNow() { if (me != null && me.HasGun) me.gun.Reload(); }
+
+	public static void FreshGun() { if (me != null && me.HasGun) me.gun.Equip(); }
 
 	int turn;
 	Run2Blur blur;
@@ -76,6 +90,7 @@ public class Run2View : MonoBehaviour
 		left.localPosition = Run2Poses.LeftAt;
 		left.localRotation = Run2Poses.LeftTurn;
 		arms = Run2Arms.Make(cam.transform);
+		gun = null;
 		knife = hand.Find("Knife");
 		blade = knife.Find("Blade");
 		handleB = blade.Find("HandleB");
@@ -122,12 +137,23 @@ public class Run2View : MonoBehaviour
 		foreach (var r in runProArms) if (r != null) r.enabled = !bhop && Run2Look.ShowHands && !Run2Spectate.On && !third;
 		if (arms != null)
 		{
-			arms.root.gameObject.SetActive(bhop && Run2Look.ShowHands && own && !Run2Spectate.Behind && !third);
-			arms.Wear(Run2Look.Glove);
-			arms.Hold(Run2Look.Knife);
+			var eyes = Run2Maps.Active ? Run2Spectate.Eyes1 : null;
+			int knifeNow = eyes != null ? eyes.knife : Run2Fight.Holds, gloveNow = eyes != null ? eyes.glove : Run2Look.Glove;
+			var held = Run2Knives.Get(knifeNow);
+			bool shoots = held != null && held.kind == Run2Knives.Gun, seen = bhop && (Run2Look.ShowHands && own || Run2Fight.On) && !Run2Spectate.Behind && !third && !Run2Fight.Down;
+			if (shoots && gun == null && seen) gun = Run2Gun.Make(cam.transform);
+			if (gun != null && gun.root.gameObject.activeSelf != (seen && shoots))
+			{
+				gun.root.gameObject.SetActive(seen && shoots);
+				if (seen && shoots) gun.Equip();
+			}
+			arms.root.gameObject.SetActive(seen && !(shoots && gun != null));
+			arms.Wear(gloveNow);
+			if (HasGun) gun.Wear(gloveNow);
+			arms.Hold(knifeNow);
 		}
-		hand.gameObject.SetActive(bhop && Run2Look.ShowHands && !own && !third);
-		left.gameObject.SetActive(bhop && Run2Look.ShowHands && !own && !third);
+		hand.gameObject.SetActive(bhop && Run2Look.ShowHands && !own && !third && !Run2Fight.On);
+		left.gameObject.SetActive(bhop && Run2Look.ShowHands && !own && !third && !Run2Fight.On);
 		if (legs != null)
 		{
 			legs.gameObject.SetActive(Run2Look.Legs && !Run2Spectate.On && !third);
@@ -204,12 +230,14 @@ public class Run2View : MonoBehaviour
 		fovSet = fov > 0f;
 
 		float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, .05f);
-		if (dt <= 0f || !Run2Look.ShowHands || !Run2Maps.Active) return;
+		if (dt <= 0f || !Run2Look.ShowHands && !Run2Fight.On || !Run2Maps.Active) return;
 		if (!Run2Settings.Open && !Run2Settings.Typing && !Run2Board.On && !Run2Spectate.On)
 		{
-			if (Input.GetKeyDown(KeyCode.F)) InspectNow();
+			if (Run2Keys.Down(Run2Bind.Inspect)) InspectNow();
+			if (Run2Keys.Down(Run2Bind.Reload)) ReloadNow();
 			if (Input.GetMouseButtonDown(1) && Cursor.lockState == CursorLockMode.Locked) SwingNow();
 		}
+		if (HasGun) gun.Trigger(Cursor.lockState == CursorLockMode.Locked && !Run2Settings.Open && !Run2Settings.Typing && !Run2Board.On && !Run2Spectate.On && !Run2Settings.FreeMouse && (Input.GetMouseButton(0) || Input.GetMouseButton(1)));
 		Hands(dt);
 	}
 
@@ -244,6 +272,7 @@ public class Run2View : MonoBehaviour
 		Vector3 p = Run2Poses.HandAt[g] + new Vector3(sx * .0032f + s1 * .0085f * a, -sy * .0026f + dip + c2 * .006f * a + br * .0016f - .006f * a, Mathf.Abs(s1) * .004f * a);
 		Quaternion r = Turn(-sy * .9f - dip * 160f + c2 * 1.4f * a + br * .35f, sx * .9f + s1 * 1.6f * a, sz * .9f - s1 * 2.2f * a);
 
+		if (HasGun) { gun.Step(dt, p - Run2Poses.HandAt[g], r); return; }
 		if (Run2Look.Gloves && arms != null)
 		{
 			if (!arms.Inspecting && Run2Look.Inspect && (next -= dt) <= 0f)
@@ -307,7 +336,7 @@ public class Run2View : MonoBehaviour
 
 	void SmoothView()
 	{
-		if (camOffset == null || Run2Maps.Active) { smoothing = false; return; }
+		if (camOffset == null || BhopMotor.Active) { smoothing = false; return; }
 		bool want = Run2Look.Smooth && beforeTime >= 0f && Time.fixedTime - beforeTime < .03f;
 		if (!want)
 		{

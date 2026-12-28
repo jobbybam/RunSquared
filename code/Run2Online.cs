@@ -23,13 +23,20 @@ public class Run2Online : MonoBehaviour
 	{
 		public NetworkPlayerMp body;
 		public string nick;
-		public int rank, born, avatar = -1, cape, effect;
+		public int rank, born, avatar = -1, cape, effect, knife = 1, glove;
+		public float finished = -9f;
+		public float reached;
+		public bool onEnd;
+		public bool away;
+		public Texture2D ownCape;
+		public Sprite ownFace;
 		public bool run2;
 		public bool named;
+		public int emote, dance;
 	}
 
 	readonly Dictionary<string, Person> people = new Dictionary<string, Person>();
-	Link link;
+	Wire link;
 	GameNetwork ui;
 	Transform player;
 	string map, room, myId, refused, server;
@@ -38,7 +45,7 @@ public class Run2Online : MonoBehaviour
 	bool joined, full;
 	float nextMove, nextCheck, nextInfo, lastChat, lastFinish = -9f;
 	Vector3 lastPos;
-	float lastTurn;
+	float lastTurn, nextSure;
 
 	public class Score { public string nick, time, demo; public float seconds; }
 
@@ -49,11 +56,13 @@ public class Run2Online : MonoBehaviour
 
 	public static Person Of(NetworkPlayerMp body) { return me == null ? null : me.people.Values.FirstOrDefault(p => p.body == body); }
 
-	public static WebSocket Socket { get { return me == null || me.link == null ? null : me.link.ws; } }
+	public static Person Named(string nick) { return me == null ? null : me.people.Values.FirstOrDefault(p => p.nick == nick); }
+
+	public static WebSocket Socket { get { var l = me == null ? null : me.link as Link; return l == null ? null : l.ws; } }
 
 	public static bool Joined { get { return me != null && me.joined; } }
 
-	public static IEnumerable<KeyValuePair<string, int>> Faces { get { return me == null ? new KeyValuePair<string, int>[0] : new[] { new KeyValuePair<string, int>(me.Nick, 0) }.Concat(me.people.Values.Where(p => !string.IsNullOrEmpty(p.nick)).Select(p => new KeyValuePair<string, int>(p.nick, p.avatar))); } }
+	public static IEnumerable<KeyValuePair<string, int>> Faces { get { return me == null ? new KeyValuePair<string, int>[0] : new[] { new KeyValuePair<string, int>(me.Nick, Run2Look.Avatar) }.Concat(me.people.Values.Where(p => !string.IsNullOrEmpty(p.nick)).Select(p => new KeyValuePair<string, int>(p.nick, p.avatar))); } }
 
 	public static string Status { get; private set; }
 
@@ -61,7 +70,11 @@ public class Run2Online : MonoBehaviour
 
 	public static bool Wanted = true;
 
-	public static bool Session { get { return Wanted && Run2Maps.Active; } }
+	public static bool Session { get { return Wanted && (Run2Room.In ? Run2Room.Here : Run2Maps.Active && !Run2Fight.On && !Run2Far.On); } }
+
+	static Vector3 Off { get { return Run2Maps.Active ? Run2Maps.Offset : Vector3.zero; } }
+
+	bool priv;
 
 	void Awake()
 	{
@@ -77,7 +90,7 @@ public class Run2Online : MonoBehaviour
 	void Update()
 	{
 		var scene = SceneManager.GetActiveScene();
-		string now = Session && scene.name == "GameScene" ? Run2Maps.Current + " " + scene.handle : null;
+		string now = Session && scene.name == "GameScene" ? (Run2Maps.Active ? Run2Maps.Current : "run") + " " + scene.handle : null;
 		if (now != map)
 		{
 			Leave();
@@ -94,7 +107,7 @@ public class Run2Online : MonoBehaviour
 		}
 		if (link == null || !joined) return;
 		Names();
-		if (Time.unscaledTime >= nextMove) { nextMove = Time.unscaledTime + .05f; SendMove(false); }
+		if (Time.unscaledTime >= nextMove) { nextMove = Time.unscaledTime + .05f; bool again = priv && Time.unscaledTime >= nextSure; if (again) nextSure = Time.unscaledTime + 1f; SendMove(again); }
 		if (toldNick != null && (toldNick != Nick || toldWear != Wear && Time.unscaledTime >= toldAt + 2f) && !Run2Settings.Typing && Time.unscaledTime >= lastChat + 1f) SendInfo();
 		if (Time.unscaledTime >= nextInfo) { nextInfo = float.MaxValue; SendInfo(); }
 		if (Time.unscaledTime >= nextCheck) { nextCheck = Time.unscaledTime + 15f; SendCheck(); }
@@ -122,6 +135,8 @@ public class Run2Online : MonoBehaviour
 
 	public static string RoomName(string name)
 	{
+		string known;
+		if (Run2Stars.Rooms.TryGetValue(name, out known)) return known;
 		int kind = Enumerable.Range(0, Run2Maps.Kinds.Length).FirstOrDefault(k => Run2Maps.List(k).Contains(name));
 		string shown = name;
 		string goals = Path.Combine(Application.streamingAssetsPath, "bhop/goals.txt");
@@ -132,12 +147,13 @@ public class Run2Online : MonoBehaviour
 				if (c.Length > 2 && c[0] == name) shown = c[2].Trim();
 			}
 		if (kind == 5) shown = shown.Replace("Easy", "-Easy").Replace("Normal", "-Normal");
-		return new[] { "Speedrun-", "Kz-", "Parkour-", "Parkour-", "Parkour-", "Casual-" }[kind] + shown;
+		return new[] { "Speedrun-", "Kz-", "Parkour-", "Parkour-", "Parkour-", "Casual-", "Fight-" }[kind] + shown;
 	}
 
 	public static void JoinRoom(string id)
 	{
 		if (me == null || !Wanted) return;
+		if (Run2Room.In || Run2Room.Trying) { Run2Settings.Say("Leave your private room first"); return; }
 		me.StartCoroutine(me.FindRoom(id));
 	}
 
@@ -170,8 +186,10 @@ public class Run2Online : MonoBehaviour
 		}
 	}
 
-	IEnumerator Join(string name)	{
-		room = RoomName(name);
+	IEnumerator Join(string name)
+	{
+		priv = Run2Room.Here;
+		room = priv ? Run2Room.Title : RoomName(name);
 		refused = null;
 		string exact = wantAddress, exactName = wantServer;
 		wantAddress = wantServer = null;
@@ -181,6 +199,18 @@ public class Run2Online : MonoBehaviour
 		ui = FindObjectOfType<GameNetwork>();
 		var fpc = FindObjectOfType<FirstPersonController>();
 		player = fpc != null ? fpc.transform : null;
+
+		if (priv)
+		{
+			Status = "Connecting...";
+			link = Run2Room.Connect();
+			float end = Time.unscaledTime + 15f;
+			while (!joined && link != null && !link.Closed && Time.unscaledTime < end) yield return null;
+			while (joined && link != null && !link.Closed) yield return null;
+			Drop();
+			Status = Run2Room.Last != "" ? Run2Room.Last : "Not in the room any more";
+			yield break;
+		}
 
 		int lost = 0;
 		string[] last = null;
@@ -258,16 +288,16 @@ public class Run2Online : MonoBehaviour
 				nextInfo = Time.unscaledTime + .5f;
 				nextCheck = Time.unscaledTime + 1f;
 				SendMove(true);
-				StartCoroutine(FindId());
+				if (priv) RoomId = Run2Room.Code; else StartCoroutine(FindId());
 				break;
 			case "playersPos": Positions(d["res"]); break;
 			case "playersinfo": Infos(d["res"]); break;
 			case "leaveroom":
 			case "disconnected": Gone(Str(d, "id")); break;
-			case "chatmessage": Say("msg", Clean(Str(d, "msg"), 80), Clean(Str(d, "nick"), 15), Clean(Str(d, "numb"), 8)); break;
+			case "chatmessage": Say("msg", Clean(Str(d, "msg"), 80), Clean(Str(d, "nick"), LongestName), Clean(Str(d, "numb"), 8)); break;
 			case "chatinfo": Say("info", Clean(Str(d, "info"), 120), "", ""); break;
 			case "notification": Say("notification", Clean(Str(d, "noti"), 120), "", ""); break;
-			case "chatking": if (Str(d, "newking") != "") Say("king", Clean(Str(d, "newking"), 15), "", ""); break;
+			case "chatking": if (Str(d, "newking") != "") { Say("king", Clean(Str(d, "newking"), LongestName), "", ""); Run2BhopHud.Won(Str(d, "newking")); } break;
 			case "info": Run2Settings.Say(Clean(Str(d, "msg"), 100)); break;
 			case "savedata": Keep(d); break;
 			case "scores": Board(d["scores"]); break;
@@ -278,8 +308,21 @@ public class Run2Online : MonoBehaviour
 				ScoresVersion++;
 				break;
 			case "levelcomplete":
-				string winner = Clean(Str(d["res"], "nick"), 32);
-				if (winner != "") Run2BhopHud.Say("info", winner + " finished", "");
+				var res = d["res"] != null ? d["res"] : d;
+				string winner = Clean(Str(res, "nick"), 70);
+				Run2BhopHud.Won(winner, Num(res, "time", 0f));
+				foreach (var p in people.Values) if (!string.IsNullOrEmpty(p.nick) && winner.StartsWith(p.nick)) p.finished = Time.unscaledTime;
+				break;
+			case "race":
+				if (priv) Run2Race.Hear(d);
+				break;
+			case "trap": Run2Mover.Play((int)Num(d, "trapIdx", -1f)); break;
+			case "fight":
+				if (priv) Run2Fight.Hear(d);
+				break;
+			case "emote":
+				Person doing;
+				if (priv && people.TryGetValue(Str(d, "id"), out doing)) doing.emote = Mathf.Clamp((int)Num(d, "n", 0f), 0, Run2Emotes.Last);
 				break;
 			case "dc":
 				string why = Clean(Str(d, "msg"), 100);
@@ -295,7 +338,7 @@ public class Run2Online : MonoBehaviour
 		Scores.Clear();
 		foreach (var o in all.list.Take(200))
 		{
-			var s = new Score { nick = Clean(Str(o, "nick"), 20), time = Clean(Str(o, "time"), 14), demo = Str(o, "demoFile") };
+			var s = new Score { nick = Clean(Str(o, "nick"), LongestName), time = Clean(Str(o, "time"), 14), demo = Str(o, "demoFile") };
 			s.seconds = Seconds(s.time);
 			if (s.seconds <= 0f) s.seconds = Num(o, "timef", 0f);
 			if (s.time.IndexOf(':') < 0 && s.seconds > 0f) s.time = Run2Maps.Clock(Mathf.RoundToInt(s.seconds * 1000f));
@@ -303,6 +346,7 @@ public class Run2Online : MonoBehaviour
 		}
 		if (Scores.All(s => s.seconds > 0f)) Scores.Sort((a, b) => a.seconds.CompareTo(b.seconds));
 		ScoresVersion++;
+		if (!Run2Maps.Active && ui != null) ui.Run2Scores(new List<GameNetwork.ScoreData>(all.list.Take(100).Select(o => new GameNetwork.ScoreData { nick = Clean(Str(o, "nick"), LongestName), time = Clean(Str(o, "time"), 14), flag = Str(o, "flag"), rank = Str(o, "rank"), operatingSystem = "PC" })));
 	}
 
 	static float Seconds(string s)
@@ -315,6 +359,7 @@ public class Run2Online : MonoBehaviour
 
 	void Say(string type, string text, string nick, string number)
 	{
+		if (type == "msg" && Run2People.Muted(nick)) return;
 		if (text != "") Run2BhopHud.Say(type, text, nick);
 		if (ui != null && text != "") ui.Run2Chat(type, text, nick, number);
 	}
@@ -336,16 +381,17 @@ public class Run2Online : MonoBehaviour
 				p.body = Instantiate(ui.playerPrefab, Vector3.zero, Quaternion.identity).GetComponent<NetworkPlayerMp>();
 				p.born = Time.frameCount;
 				p.body.str_parent = "-";
-				p.body.targetPos = Run2Maps.Offset;
+				p.body.targetPos = Off;
 			}
-			var at = p.body.targetPos - Run2Maps.Offset;
-			at = new Vector3(Num(o, "x", at.x), Num(o, "y", at.y), Num(o, "z", at.z)) + Run2Maps.Offset;
+			var at = p.body.targetPos - Off;
+			at = new Vector3(Num(o, "x", at.x), Num(o, "y", at.y), Num(o, "z", at.z)) + Off;
 			var turn = new Quaternion(0f, Num(o, "ry", p.body.targetRot.y), 0f, Num(o, "rw", p.body.targetRot.w));
 			if (turn.y * turn.y + turn.w * turn.w < .01f) turn = Quaternion.identity;
 			p.body.targetPos = p.body.targetLocalPos = at;
 			p.body.targetRot = turn.normalized;
 			if (fresh) p.body.transform.SetPositionAndRotation(at, p.body.targetRot);
 			if (!p.body.gameObject.activeSelf) p.body.gameObject.SetActive(true);
+			if (Run2Maps.Active) Run2People.Watch(p);
 		}
 	}
 
@@ -356,17 +402,44 @@ public class Run2Online : MonoBehaviour
 		{
 			if (res.keys[i] == myId || people.Count > 40) continue;
 			var p = Get(res.keys[i]);
-			p.nick = Clean(Str(res.list[i], "nick"), 15);
+			p.nick = Clean(Str(res.list[i], "nick"), LongestName);
 			p.rank = (int)Num(res.list[i], "rank_id", 1f);
-			int chosen = Run2Players.ChosenLevel(res.list[i], 19);
-			if (chosen > 0) p.rank = chosen - 1;
+			int chosen = Run2Players.ChosenLevel(res.list[i], Run2Maps.Active ? 19 : 999);
+			if (chosen > 0) p.rank = Run2Maps.Active ? chosen - 1 : chosen;
 			p.avatar = (int)Num(res.list[i], "avatar_id", -1f);
 			p.cape = Part(Str(res.list[i], "cape_str"));
+			p.knife = (int)Num(res.list[i], "knife_id", 1f);
+			if (Run2Knives.Get(p.knife) == null) p.knife = 1;
+			p.glove = Mathf.Clamp((int)Num(res.list[i], "glove_id", 0f), 0, Run2Arms.Gloves.Length - 1);
+			p.dance = Mathf.Clamp((int)Num(res.list[i], "dance", 0f), 0, Run2Emotes.Dances - 1);
 			p.effect = Part(Str(res.list[i], "playereffect_str"));
 			p.run2 = Run2Players.Marked(Str(res.list[i], "playereffect_str"));
 			p.named = false;
 		}
 	}
+
+	public static string MyId { get { return me != null && me.myId != null ? me.myId : ""; } }
+
+	public static IEnumerable<KeyValuePair<int, Person>> Others
+	{
+		get
+		{
+			int n;
+			if (me != null) foreach (var p in me.people) if (int.TryParse(p.Key, out n)) yield return new KeyValuePair<int, Person>(n, p.Value);
+		}
+	}
+
+	public static void SendTrap(int n)
+	{
+		if (me == null || !me.joined || me.link == null) return;
+		me.link.Send("trap", "{\"nick\":" + Q(me.Nick) + ",\"trapIdx\":" + n + "}");
+	}
+
+	public static void SendFight(string json) { if (me != null && me.priv && me.joined && me.link != null) me.link.Send("fight", json); }
+
+	public static void SendRace(string json) { if (me != null && me.priv && me.joined && me.link != null) me.link.Send("race", json); }
+
+	public static void SendEmote(int n) { if (me != null && me.priv && me.joined && me.link != null) { me.SendMove(true); me.link.Send("emote", "{\"n\":" + n + "}"); } }
 
 	static int Part(string s)
 	{
@@ -376,8 +449,11 @@ public class Run2Online : MonoBehaviour
 
 	void Names()
 	{
+		int number;
+		if (priv) foreach (var k in people) if (int.TryParse(k.Key, out number)) { k.Value.ownCape = Run2Room.CapeOf(number); k.Value.ownFace = Run2Room.FaceOf(number); }
 		foreach (var p in people.Values)
 		{
+			if (!priv && Run2Maps.Active) Run2People.Reached(p);
 			if (p.named || p.body == null || string.IsNullOrEmpty(p.nick) || Time.frameCount < p.born + 2) continue;
 			p.named = true;
 			p.body.run2 = p.run2;
@@ -407,7 +483,7 @@ public class Run2Online : MonoBehaviour
 
 	public static void MarkChanged()
 	{
-		if (Run2Maps.Active) return;
+		if (Run2Maps.Active || Run2Room.In) return;
 		var net = FindObjectOfType<GameNetwork>();
 		if (net != null) net.SendPlayerInfo();
 	}
@@ -416,7 +492,7 @@ public class Run2Online : MonoBehaviour
 
 	public static void SendFinish(int ms, int points, Vector3 at)
 	{
-		if (Run2Maps.Current == "Graybox") return;
+		if (Run2Maps.Current == "Graybox" && me != null && !me.priv) return;
 		if (me == null || !me.joined || me.link == null || ms < 100 || Time.unscaledTime < me.lastFinish + 1f) return;
 		me.lastFinish = Time.unscaledTime;
 		string clock = (ms / 60000).ToString("00") + ":" + (ms / 1000 % 60).ToString("00") + "." + (ms % 1000).ToString("000");
@@ -424,36 +500,46 @@ public class Run2Online : MonoBehaviour
 			+ ",\"finish_pos\":{\"x\":" + F(at.x) + ",\"y\":" + F(at.y) + ",\"z\":" + F(at.z) + "}";
 		me.link.Send("levelcomplete", first + "}");
 		me.link.Send("newscore", first + ",\"str_time\":" + Q(clock) + ",\"str_nick\":" + Q(me.Nick) + ",\"flag\":" + Q(me.ui != null ? me.ui.Run2Flag : "") + ",\"guid\":" + Q(Guid)
-			+ ",\"rank\":" + Q(Run2Level.Name(Run2Level.Rank)) + ",\"m\":" + Q(me.meta) + ",\"installerName\":\"pc\",\"platform\":\"pc\",\"appversion\":" + Q(Version) + ",\"timescale\":" + F(Time.timeScale) + "}");
+			+ ",\"rank\":" + Q(Run2Maps.Active ? Run2Level.Name(Run2Level.Rank) : ProLevel.ToString()) + ",\"m\":" + Q(me.meta) + ",\"installerName\":\"pc\",\"platform\":\"pc\",\"appversion\":" + Q(Version) + ",\"timescale\":" + F(Time.timeScale) + "}");
 	}
+
+	static int ProLevel { get { var r = Resources.FindObjectsOfTypeAll<runpro.SO.PlayerRanksSO>().FirstOrDefault(); return r != null ? Mathf.Max(1, r.Level) : 1; } }
 
 	string toldNick, toldWear;
 	float toldAt;
 
-	static string Wear { get { return Run2Look.Cape + " " + Run2Players.Shared(true) + " " + Run2Players.Mark; } }
+	static string Wear { get { return Run2Look.Cape + " " + Run2Look.Avatar + " " + Run2Players.Shared(Run2Maps.Active) + " " + Run2Players.Mark + (Run2Room.Here ? " " + Run2Fight.Holds + " " + Run2Look.Glove + " " + Run2Look.WinDance : ""); } }
 
 	void SendInfo()
 	{
 		toldNick = Nick;
 		toldWear = Wear;
 		toldAt = Time.unscaledTime;
-		int rank = Run2Level.Rank;
+		bool bhop = Run2Maps.Active;
+		int rank = bhop ? Run2Level.Rank : ProLevel, shared = Run2Players.Shared(bhop);
+		if (priv)
+		{
+			link.Send("playerinfo", "{\"nick\":" + Q(Nick) + ",\"cape_str\":" + Q(Run2Players.CapeFor(Run2Look.Cape, shared)) + (shared > 0 ? ",\"run2_level\":" + shared : "") + ",\"playereffect_str\":" + Q(Run2Players.Mark) + ",\"rank_id\":" + rank + ",\"score\":" + (bhop ? Run2Level.Points : 0)
+				+ ",\"avatar_id\":" + Run2Look.Avatar + ",\"glove_id\":" + Run2Look.Glove + ",\"knife_id\":" + Run2Fight.Holds + ",\"dance\":" + Run2Look.WinDance + "}");
+			return;
+		}
 		link.Send("playerinfo", "{\"nick\":" + Q(Nick) + ",\"rank_str\":" + Q(Run2Level.Name(rank)) + ",\"cape_str\":" + Q(Run2Players.CapeFor(Run2Look.Cape, Run2Players.Shared(true))) + (Run2Players.Shared(true) > 0 ? ",\"run2_level\":" + Run2Players.Shared(true) : "") + ",\"playereffect_str\":" + Q(Run2Players.Mark) + ",\"rank_id\":" + rank + ",\"score\":" + Run2Level.Points
 			+ ",\"userid\":" + Q(Saved("userid")) + ",\"guid\":" + Q(Guid) + ",\"guidsub\":" + Q(Guid.Substring(0, 12))
-			+ ",\"flag_id\":0,\"avatar_id\":0,\"inv_value\":0,\"glove_id\":0,\"knife_id\":0"
+			+ ",\"flag_id\":0,\"avatar_id\":" + Run2Look.Avatar + ",\"inv_value\":0,\"glove_id\":0,\"knife_id\":0"
 			+ ",\"u_key\":" + Q(Saved("u_key")) + ",\"u_publicid\":" + Q(Saved("u_publicid")) + ",\"platform\":\"pc\",\"appversion\":" + Q(Version) + "}");
 	}
 
 	void SendCheck()
 	{
-		link.Send("onlinecheck", "{\"userid\":" + Q(Saved("userid")) + ",\"url\":" + Q(link.Url) + ",\"map\":" + Q(room) + ",\"nick\":" + Q(Nick) + ",\"guid\":" + Q(Guid) + ",\"guidsub\":" + Q(Guid.Substring(0, 12)) + "}");
+		if (priv) return;
+		link.Send("onlinecheck", "{\"userid\":" + Q(Saved("userid")) + ",\"url\":" + Q(((Link)link).Url) + ",\"map\":" + Q(room) + ",\"nick\":" + Q(Nick) + ",\"guid\":" + Q(Guid) + ",\"guidsub\":" + Q(Guid.Substring(0, 12)) + "}");
 	}
 
 	void SendMove(bool force)
 	{
 		if (player == null) return;
-		Vector3 p = player.position - Run2Maps.Offset;
-		var r = player.rotation;
+		Vector3 p = player.position - Off;
+		var r = Run2Emotes.Mine > 0 ? Quaternion.Euler(0f, Run2Emotes.Yaw, 0f) : player.rotation;
 		if (!force && (p - lastPos).sqrMagnitude < 1e-6f && Mathf.Abs(r.y - lastTurn) < .001f) return;
 		lastPos = p;
 		lastTurn = r.y;
@@ -463,7 +549,7 @@ public class Run2Online : MonoBehaviour
 
 	public static bool Chat(string text)
 	{
-		if (!Run2Maps.Active) return false;
+		if (!Run2Maps.Active && !Run2Room.In) return false;
 		if (me == null || !me.joined || me.link == null) { Run2Settings.Say("Not connected, message not sent"); return true; }
 		if (Time.unscaledTime < me.lastChat + 1f) { Run2Settings.Say("Slow down a little"); return true; }
 		me.lastChat = Time.unscaledTime;
@@ -473,7 +559,17 @@ public class Run2Online : MonoBehaviour
 		return true;
 	}
 
-	string Nick { get { string n = ui != null ? ui.Run2Nick : ""; return string.IsNullOrEmpty(n) ? "Player" : n.Length > 15 ? n.Substring(0, 15) : n; } }
+	public static string MyNick
+	{
+		get
+		{
+			if (me == null) return "You";
+			if (me.ui == null) me.ui = FindObjectOfType<GameNetwork>();
+			return me.Nick;
+		}
+	}
+
+	string Nick { get { string n = ui != null ? ui.Run2Nick : ""; return string.IsNullOrEmpty(n) ? "Player" : n.Length > Run2Look.NameMost ? n.Substring(0, Run2Look.NameMost) : n; } }
 
 	static string Guid
 	{
@@ -488,6 +584,8 @@ public class Run2Online : MonoBehaviour
 		}
 	}
 
+	public static string PublicId { get { string s = Saved("u_publicid"); return s != "" ? s : Saved("userid"); } }
+
 	static string Saved(string what) { return PlayerPrefs.GetString("run2_bhop_" + what, ""); }
 
 	static void Keep(JSONObject d)
@@ -501,9 +599,9 @@ public class Run2Online : MonoBehaviour
 		PlayerPrefs.Save();
 	}
 
-	static string F(float v) { return v.ToString("0.####", CultureInfo.InvariantCulture); }
+	internal static string F(float v) { return v.ToString("0.####", CultureInfo.InvariantCulture); }
 
-	static string Q(string s)
+	internal static string Q(string s)
 	{
 		var b = new StringBuilder("\"");
 		foreach (char c in s ?? "")
@@ -515,7 +613,7 @@ public class Run2Online : MonoBehaviour
 		return b.Append('"').ToString();
 	}
 
-	static string Str(JSONObject o, string k)
+	internal static string Str(JSONObject o, string k)
 	{
 		var v = o != null && o.IsObject ? o[k] : null;
 		if (v == null) return "";
@@ -525,7 +623,7 @@ public class Run2Online : MonoBehaviour
 		try { return System.Text.RegularExpressions.Regex.Unescape(v.str.Replace("\\/", "/")); } catch (ArgumentException) { return v.str; }
 	}
 
-	static float Num(JSONObject o, string k, float or)
+	internal static float Num(JSONObject o, string k, float or)
 	{
 		var v = o != null && o.IsObject ? o[k] : null;
 		float f = or;
@@ -534,20 +632,35 @@ public class Run2Online : MonoBehaviour
 		return float.IsNaN(f) || float.IsInfinity(f) || Mathf.Abs(f) > 1e6f ? or : f;
 	}
 
-	static string Clean(string s, int most)
+	internal const int LongestName = Run2Look.NameMost;
+
+	internal static string Clean(string s, int most)
 	{
 		s = s.Replace('<', '\u02c2').Replace('>', '\u02c3').Replace('\n', ' ').Replace('\r', ' ').Trim();
 		return s.Length > most ? s.Substring(0, most) : s;
 	}
 
-	class Link
+	public abstract class Wire
+	{
+		public volatile bool Closed;
+		public volatile string Why = "closed here";
+		readonly Queue<string> heard = new Queue<string>();
+
+		public bool Take(out string line) { lock (heard) { line = heard.Count > 0 ? heard.Dequeue() : null; return line != null; } }
+
+		public void Tell(string s) { lock (heard) if (heard.Count < 2000) heard.Enqueue(s); }
+
+		public abstract void Send(string name, string json);
+
+		public abstract void Close();
+	}
+
+	class Link : Wire
 	{
 		public readonly string Url;
-		public volatile bool Closed;
 		public readonly WebSocket ws;
-		readonly Queue<string> heard = new Queue<string>(), waiting = new Queue<string>();
+		readonly Queue<string> waiting = new Queue<string>();
 		readonly AutoResetEvent wake = new AutoResetEvent(false);
-		public volatile string Why = "closed here";
 		int every = 25000, patience = 20000;
 		long lastBeat, heardAt;
 		volatile bool ready, serverBeats;
@@ -564,12 +677,7 @@ public class Run2Online : MonoBehaviour
 			new Thread(Run) { IsBackground = true }.Start();
 		}
 
-		public bool Take(out string line)
-		{
-			lock (heard) { line = heard.Count > 0 ? heard.Dequeue() : null; return line != null; }
-		}
-
-		public void Send(string name, string json) { Raw("42[\"" + name + "\"," + json + "]"); }
+		public override void Send(string name, string json) { Raw("42[\"" + name + "\"," + json + "]"); }
 
 		void Raw(string s)
 		{
@@ -577,9 +685,7 @@ public class Run2Online : MonoBehaviour
 			wake.Set();
 		}
 
-		public void Close() { Closed = true; wake.Set(); }
-
-		void Tell(string s) { lock (heard) if (heard.Count < 2000) heard.Enqueue(s); }
+		public override void Close() { Closed = true; wake.Set(); }
 
 		void Read(string s)
 		{
@@ -620,7 +726,6 @@ public class Run2Online : MonoBehaviour
 						if (s == null) break;
 						ws.Send(s);
 					}
-
 					if (ready && !serverBeats && Now - lastBeat > every + Math.Min(patience / 2, 10000)) { lastBeat = Now; ws.Send("2"); }
 					if (ready && Now - heardAt > every + patience + 15000L) { Why = "nothing heard for too long"; Closed = true; }
 					wake.WaitOne(200);

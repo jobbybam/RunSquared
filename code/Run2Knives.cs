@@ -11,6 +11,7 @@ public static class Run2Knives
 		public string[] mats;
 	}
 
+	public const int Gun = 5;
 	const int Columns = 8, Rows = 7;
 
 	static Knife[] all;

@@ -4,6 +4,7 @@ using UnityEngine.SceneManagement;
 public class Run2Settings : MonoBehaviour
 {
 	static bool loaded, showSpeed;
+	float chipAt;
 	static float volume;
 
 	public static bool Open;
@@ -12,6 +13,7 @@ public class Run2Settings : MonoBehaviour
 	{
 		get
 		{
+			if (Run2Keys.Busy) return true;
 			var e = UnityEngine.EventSystems.EventSystem.current;
 			var o = e != null ? e.currentSelectedGameObject : null;
 			if (o == null) return false;
@@ -48,11 +50,11 @@ public class Run2Settings : MonoBehaviour
 
 	public static bool Busy { get { return Open || Time.frameCount <= closedAt + 1; } }
 
-	public static bool FreeMouse { get { return Input.GetKey(KeyCode.LeftAlt) && !Typing && SceneManager.GetActiveScene().name == "GameScene"; } }
+	public static bool FreeMouse { get { return Run2People.Held || Run2Emotes.Wheel || Run2Race.Busy || Run2Fight.Page || Run2Keys.Held(Run2Bind.Mouse) && !Typing && SceneManager.GetActiveScene().name == "GameScene"; } }
 
 	public static bool HoldBack(string what)
 	{
-		if (!Run2Maps.Active) return false;
+		if (!Run2Maps.Active && !Run2Room.In && !Run2Swap.Dirty) return false;
 		Debug.Log("[RUN2] not submitted: " + what);
 		return true;
 	}
@@ -85,16 +87,27 @@ public class Run2Settings : MonoBehaviour
 		go.AddComponent<Run2Players>();
 		go.AddComponent<Run2Ghost>();
 		go.AddComponent<Run2Hud>();
+		go.AddComponent<Run2Room>();
 		go.AddComponent<Run2Online>();
 		go.AddComponent<Run2Spectate>();
 		go.AddComponent<Run2Third>();
+		go.AddComponent<Run2People>();
+		go.AddComponent<Run2Emotes>();
+		go.AddComponent<Run2Race>();
+		go.AddComponent<Run2Fight>();
+		go.AddComponent<Run2Custom>();
+		go.AddComponent<Run2News>();
+		go.AddComponent<Run2Sight>();
 	}
 
 	void Update()
 	{
+		Run2Auto.Keys();
+		Run2MapPage.Returning();
+		if (Time.unscaledTime >= chipAt) { chipAt = Time.unscaledTime + .3f; Run2RoomPage.Chip(); }
+		Run2Keys.Listen();
 		if (Input.GetKeyDown(KeyCode.F1) && !Typing) SetOpen(!Open);
-		else if (Open && Input.GetKeyDown(KeyCode.Escape)) SetOpen(false);
-
+		else if (Open && !Run2Keys.Busy && Input.GetKeyDown(KeyCode.Escape)) SetOpen(false);
 		var e = UnityEngine.EventSystems.EventSystem.current;
 		if (e != null)
 		{
@@ -164,7 +177,6 @@ public class Run2Settings : MonoBehaviour
 		float k = Mathf.Max(1f, Screen.height / 720f);
 		GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1f));
 		float w = Screen.width / k, h = Screen.height / k;
-
 		bool inMap = SceneManager.GetActiveScene().name == "GameScene";
 		var small = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft, fontSize = 15, richText = false, wordWrap = false };
 		float y = inMap ? 88f : h - 40f;

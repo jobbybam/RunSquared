@@ -179,7 +179,7 @@ public class Run2Hud : MonoBehaviour
 		GUI.depth = 10;
 		float k = Mathf.Max(1f, Screen.height / 720f);
 		bool editing = Editing && Run2Settings.Open;
-		if (Run2Spectate.On || !editing && (Run2Loading.On || Run2Settings.Open || pause != null && pause.isActiveAndEnabled || board != null && board.isActiveAndEnabled || Run2Board.On)) return;
+		if (Run2Spectate.On || Run2Race.Busy || !editing && (Run2Loading.On || Run2Settings.Open || pause != null && pause.isActiveAndEnabled || board != null && board.isActiveAndEnabled || Run2Board.On)) return;
 		if (!parts[1].hidden && (Run2Look.FpsCounter || editing)) Text(parts[1], k, fps + " FPS", Color.white, 16);
 		if (!parts[4].hidden && (Run2Look.Ping || editing)) Text(parts[4], k, Run2Ping.Words, Color.white, 16);
 		if (!parts[3].hidden && (Run2Look.Keystrokes || editing) && Event.current.type == EventType.Repaint) Keys(parts[3], k);
@@ -223,17 +223,17 @@ public class Run2Hud : MonoBehaviour
 		if (keyStyle == null) keyStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Overflow, padding = new RectOffset() };
 		var lit = p.colour == 0 ? Color.white : (Color)Run2Players.Palette[p.colour - 1];
 		bool live = !Run2Settings.Typing && !Run2Settings.Open;
-		OneKey(new Rect(r.x + 46f * u, r.y, 42f * u, 42f * u), "W", live && Input.GetKey(KeyCode.W), lit, u);
-		OneKey(new Rect(r.x, r.y + 46f * u, 42f * u, 42f * u), "A", live && Input.GetKey(KeyCode.A), lit, u);
-		OneKey(new Rect(r.x + 46f * u, r.y + 46f * u, 42f * u, 42f * u), "S", live && Input.GetKey(KeyCode.S), lit, u);
-		OneKey(new Rect(r.x + 92f * u, r.y + 46f * u, 42f * u, 42f * u), "D", live && Input.GetKey(KeyCode.D), lit, u);
-		OneKey(new Rect(r.x, r.y + 92f * u, 134f * u, 42f * u), "SPACE", live && Input.GetKey(KeyCode.Space), lit, u);
+		OneKey(new Rect(r.x + 46f * u, r.y, 42f * u, 42f * u), Run2Keys.Name(Run2Bind.Forward), live && Run2Keys.Held(Run2Bind.Forward), lit, u);
+		OneKey(new Rect(r.x, r.y + 46f * u, 42f * u, 42f * u), Run2Keys.Name(Run2Bind.Left), live && Run2Keys.Held(Run2Bind.Left), lit, u);
+		OneKey(new Rect(r.x + 46f * u, r.y + 46f * u, 42f * u, 42f * u), Run2Keys.Name(Run2Bind.Back), live && Run2Keys.Held(Run2Bind.Back), lit, u);
+		OneKey(new Rect(r.x + 92f * u, r.y + 46f * u, 42f * u, 42f * u), Run2Keys.Name(Run2Bind.Right), live && Run2Keys.Held(Run2Bind.Right), lit, u);
+		OneKey(new Rect(r.x, r.y + 92f * u, 134f * u, 42f * u), Run2Keys.Name(Run2Bind.Jump), live && Run2Keys.Held(Run2Bind.Jump), lit, u);
 	}
 
 	void OneKey(Rect r, string name, bool down, Color lit, float u)
 	{
 		GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, down ? lit : new Color(.05f, .05f, .05f, .62f), 0f, 7f * u);
-		keyStyle.fontSize = Mathf.RoundToInt((name.Length > 1 ? 14f : 20f) * u);
+		keyStyle.fontSize = Mathf.RoundToInt((name.Length > 5 ? 9f : name.Length > 1 ? 14f : 20f) * u);
 		keyStyle.normal.textColor = down ? (Color)Run2Menu.Ink : lit;
 		GUI.Label(r, name, keyStyle);
 	}

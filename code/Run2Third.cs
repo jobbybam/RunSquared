@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 [DefaultExecutionOrder(110)]
 public class Run2Third : MonoBehaviour
 {
-	const float Far = 3.6f, Near = 1f;
+	const float Near = 1f, Closest = 1.6f, Furthest = 9f;
 
 	static Run2Third me;
 
@@ -15,15 +15,19 @@ public class Run2Third : MonoBehaviour
 	Camera cam;
 	Transform camOffset, body, hips;
 	Animator moves;
-	GameObject capeOn, effectOn;
+	GameObject capeOn, effectOn, heldOn;
 	Behaviour effects;
 	bool effectsOff;
-	int cape, effect;
+	int cape, effect, held;
 	float look, back, air;
 	bool moved;
+	float saveIn;
 	Vector3 home;
+	readonly RaycastHit[] hits = new RaycastHit[24];
 
-	public static bool On { get { return me != null && me.body != null && Run2Look.Third && !Run2Spectate.On; } }
+	public static bool On { get { return me != null && me.body != null && Wanted && !Run2Spectate.On; } }
+
+	static bool Wanted { get { return (Run2Look.Third || Run2Emotes.Mine > 0) && !Run2Fight.On; } }
 
 	void Awake() { me = this; }
 
@@ -42,12 +46,12 @@ public class Run2Third : MonoBehaviour
 	void Update()
 	{
 		if (SceneManager.GetActiveScene().name != "GameScene") return;
-		if (Input.GetKeyDown(KeyCode.B) && !Run2Settings.Open && !Run2Settings.Typing && !Run2Spectate.On && !Run2Board.On)
+		if (Run2Keys.Down(Run2Bind.Third) && !Run2Fight.On && !Run2Settings.Open && !Run2Settings.Typing && !Run2Spectate.On && !Run2Board.On)
 		{
 			Run2Look.Third = !Run2Look.Third;
 			Run2Look.Save();
 		}
-		if (!Run2Look.Third || body != null && fpc != null || (look -= Time.unscaledDeltaTime) > 0f) return;
+		if (!Wanted || body != null && fpc != null || (look -= Time.unscaledDeltaTime) > 0f) return;
 		look = .3f;
 		Make();
 	}
@@ -82,6 +86,7 @@ public class Run2Third : MonoBehaviour
 		hips = y.Find("Armature/mixamorig:Hips");
 		capeOn = effectOn = null;
 		cape = effect = 0;
+		held = -1;
 	}
 
 	void LateUpdate()
@@ -91,8 +96,9 @@ public class Run2Third : MonoBehaviour
 		if (on)
 		{
 			var way = Way();
-			RaycastHit hit;
-			back = Physics.SphereCast(cam.transform.position, .2f, way, out hit, Far, ~(1 << 2), QueryTriggerInteraction.Ignore) ? Mathf.Max(.1f, hit.distance) : Far;
+			Zoom();
+			float room = Room(way);
+			back = room < back ? room : Mathf.MoveTowards(back, room, Time.unscaledDeltaTime * 14f);
 			on = back > Near;
 		}
 		if (body.gameObject.activeSelf != on) body.gameObject.SetActive(on);
@@ -105,10 +111,11 @@ public class Run2Third : MonoBehaviour
 		if (!on) return;
 
 		Vector3 shift = camOffset != null ? camOffset.localPosition - Vector3.up * BhopMotor.EyeOffset : Vector3.zero;
-		bool left = !Run2Maps.Active && walls != null && walls.isWallLeft, right = !Run2Maps.Active && walls != null && walls.isWallRight;
-		body.SetPositionAndRotation(fpc.transform.TransformPoint(shift), Quaternion.Euler(0f, fpc.transform.eulerAngles.y, right ? 30f : left ? -30f : 0f));
+		bool left = !BhopMotor.Active && walls != null && walls.isWallLeft, right = !BhopMotor.Active && walls != null && walls.isWallRight;
+		body.SetPositionAndRotation(fpc.transform.TransformPoint(shift), Quaternion.Euler(0f, Run2Emotes.Mine > 0 ? Run2Emotes.Yaw : fpc.transform.eulerAngles.y, right ? 30f : left ? -30f : 0f));
 		Move(left || right);
 		if (Run2Maps.Active) Wear();
+		if (moves != null) Run2Poser.Play(moves.transform, Run2Emotes.Mine, Run2Look.Knife);
 	}
 
 	void Move(bool wall)
@@ -129,11 +136,13 @@ public class Run2Third : MonoBehaviour
 	void Wear()
 	{
 		if (hips == null) return;
-		if (cape != Run2Look.Cape)
+		var own = Run2Custom.Cape;
+		int wants = own != null ? 1000 + own.GetInstanceID() : Run2Look.Cape;
+		if (cape != wants)
 		{
-			cape = Run2Look.Cape;
+			cape = wants;
 			if (capeOn != null) Destroy(capeOn);
-			capeOn = Run2Players.Cloak(hips, cape);
+			capeOn = Run2Players.Cloak(hips, cape, own);
 		}
 		if (effect != Run2Look.Effect)
 		{
@@ -141,6 +150,35 @@ public class Run2Third : MonoBehaviour
 			if (effectOn != null) Destroy(effectOn);
 			effectOn = Run2Players.Sparkle(hips, effect - 1);
 		}
+		if (held != Run2Look.Knife)
+		{
+			held = Run2Look.Knife;
+			if (heldOn != null) Destroy(heldOn);
+			heldOn = Run2Held.Give(body, held);
+		}
+	}
+
+	void Zoom()
+	{
+		float wheel = Input.mouseScrollDelta.y;
+		if (wheel != 0f && !Run2Settings.Open && !Run2Settings.Typing && !Run2Board.On && Cursor.lockState == CursorLockMode.Locked)
+		{
+			Run2Look.ThirdFar = Mathf.Clamp(Run2Look.ThirdFar - wheel * .4f, Closest, Furthest);
+			saveIn = 1f;
+		}
+		if (saveIn > 0f && (saveIn -= Time.unscaledDeltaTime) <= 0f) Run2Look.Save();
+	}
+
+	float Room(Vector3 way)
+	{
+		float far = Run2Look.ThirdFar;
+		int n = Physics.SphereCastNonAlloc(cam.transform.position, .2f, way, hits, far, ~(1 << 2), QueryTriggerInteraction.Ignore);
+		for (int i = 0; i < n; i++)
+		{
+			if (hits[i].collider.transform.IsChildOf(fpc.transform) || hits[i].distance <= 0f) continue;
+			far = Mathf.Min(far, hits[i].distance);
+		}
+		return Mathf.Max(.1f, far);
 	}
 
 	Vector3 Way() { return cam.transform.rotation * new Vector3(0f, .1f, -1f).normalized; }
