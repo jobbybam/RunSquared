@@ -14,7 +14,8 @@
 - 116 Bhop Pro maps, plus Run Pro's community maps
 - Movement switches by itself to match the map
 - Online play and spectating, with text chat on Bhop Pro maps
-- Knives, capes, effects and custom music
+- Knives, gloves, capes, effects and custom music
+- Third person mode
 - An R² badge next to other Run² players
 - Mod menu with display, HUD and look settings
 
@@ -32,6 +33,7 @@ Windows may warn you about it, because the game isn't signed.
 | Right click | Swing your knife |
 | F | Inspect your knife |
 | V | Free camera |
+| B | Third person |
 | Esc | Menu, including the mod menu |
 
 ## Good to know
