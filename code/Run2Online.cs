@@ -28,6 +28,8 @@ public class Run2Online : MonoBehaviour
 		public float reached;
 		public bool onEnd;
 		public bool away;
+		public bool atStart;
+		public float leftAt, ran;
 		public Texture2D ownCape;
 		public Sprite ownFace;
 		public bool run2;
@@ -70,7 +72,7 @@ public class Run2Online : MonoBehaviour
 
 	public static bool Wanted = true;
 
-	public static bool Session { get { return Wanted && (Run2Room.In ? Run2Room.Here : Run2Maps.Active && !Run2Fight.On && !Run2Far.On); } }
+	public static bool Session { get { return Wanted && (Run2Room.In ? Run2Room.Here : Run2Maps.Active && !Run2Fight.On && !Run2Far.On && !Run2Maps.Retired(Run2Maps.Current)); } }
 
 	static Vector3 Off { get { return Run2Maps.Active ? Run2Maps.Offset : Vector3.zero; } }
 
@@ -108,7 +110,7 @@ public class Run2Online : MonoBehaviour
 		if (link == null || !joined) return;
 		Names();
 		if (Time.unscaledTime >= nextMove) { nextMove = Time.unscaledTime + .05f; bool again = priv && Time.unscaledTime >= nextSure; if (again) nextSure = Time.unscaledTime + 1f; SendMove(again); }
-		if (toldNick != null && (toldNick != Nick || toldWear != Wear && Time.unscaledTime >= toldAt + 2f) && !Run2Settings.Typing && Time.unscaledTime >= lastChat + 1f) SendInfo();
+		if (toldNick != null && (toldNick != Nick || toldWear != Wear && Time.unscaledTime >= toldAt + (priv ? .4f : 2f)) && !Run2Settings.Typing && Time.unscaledTime >= lastChat + 1f) SendInfo();
 		if (Time.unscaledTime >= nextInfo) { nextInfo = float.MaxValue; SendInfo(); }
 		if (Time.unscaledTime >= nextCheck) { nextCheck = Time.unscaledTime + 15f; SendCheck(); }
 	}
@@ -492,7 +494,7 @@ public class Run2Online : MonoBehaviour
 
 	public static void SendFinish(int ms, int points, Vector3 at)
 	{
-		if (Run2Maps.Current == "Graybox" && me != null && !me.priv) return;
+		if ((Run2Maps.Current == "Graybox" || Run2Maps.Retired(Run2Maps.Current)) && me != null && !me.priv) return;
 		if (me == null || !me.joined || me.link == null || ms < 100 || Time.unscaledTime < me.lastFinish + 1f) return;
 		me.lastFinish = Time.unscaledTime;
 		string clock = (ms / 60000).ToString("00") + ":" + (ms / 1000 % 60).ToString("00") + "." + (ms % 1000).ToString("000");

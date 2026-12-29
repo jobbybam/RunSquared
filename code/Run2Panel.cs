@@ -288,8 +288,13 @@ public class Run2Panel : MonoBehaviour
 		Tiles("glove ", some, i => Run2Arms.Gloves[i], i => new Rect(0f, 0f, 1f, 1f), 230f, () => Run2Look.Glove, v => Run2Look.Glove = v, 5);
 	}
 
+	static int slot;
+
 	void Knives()
 	{
+		Tick("Carry two weapons", () => Run2Look.Two, v => { Run2Look.Two = v; Run2Look.Swapped = false; slot = 0; Page(0); });
+		if (Run2Look.Two) Choices("slot ", new[] { "FIRST WEAPON", "SECOND WEAPON" }, slot, 26, k => slot = k);
+		bool second = Run2Look.Two && slot == 1;
 		Choices("kind ", Kinds, kind, 26, k => kind = k);
 		var some = Run2Knives.All.Where(k => kind == 0 || k.kind == kind - 1).OrderBy(k => k.kind).ThenBy(k => k.id).ToArray();
 		const int Columns = 5;
@@ -313,8 +318,8 @@ public class Run2Panel : MonoBehaviour
 			pic.color = sheet != null ? Color.white : Color.clear;
 			var name = Run2Menu.Words(Run2Menu.Rect("name", inside, Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, Name), new Vector2(.5f, 0f)), k.name, 24, TextAnchor.MiddleCenter, Color.white);
 			var edge = b.GetComponent<Image>();
-			Run2Menu.Click(b.gameObject.AddComponent<Button>(), () => { Run2Look.Knife = k.id; Did(); });
-			refresh.Add(() => { bool on = Run2Look.Knife == k.id; edge.color = on ? Color.white : new Color(.13f, .13f, .13f, 1f); name.fontStyle = on ? FontStyle.Bold : FontStyle.Normal; });
+			Run2Menu.Click(b.gameObject.AddComponent<Button>(), () => { if (second) Run2Look.Second = k.id; else Run2Look.Knife = k.id; Run2Look.Swapped = second; Did(); });
+			refresh.Add(() => { bool on = (second ? Run2Look.Second : Run2Look.Knife) == k.id; edge.color = on ? Color.white : new Color(.13f, .13f, .13f, 1f); name.fontStyle = on ? FontStyle.Bold : FontStyle.Normal; });
 		}
 	}
 
@@ -407,6 +412,7 @@ public class Run2Panel : MonoBehaviour
 
 	void Looks()
 	{
+		Pick("Language", new[] { "English", "\u0420\u0443\u0441\u0441\u043a\u0438\u0439" }, 2, () => Run2Words.On ? 1 : 0, v => Run2Words.Pick(v == 1));
 		Tick("Show hands", () => Run2Look.ShowHands, v => Run2Look.ShowHands = v);
 		Tick("Hands sway as you move", () => Run2Look.Sway, v => Run2Look.Sway = v);
 		Tick("Inspect the knife now and then", () => Run2Look.Inspect, v => Run2Look.Inspect = v);

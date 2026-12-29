@@ -262,13 +262,12 @@ public class Run2Spectate : MonoBehaviour
 		return so.ghostsData.ghosts.FirstOrDefault(g => g.nick == s.nick && g.mapid == map.LastMapId && g.type != "fail" && !string.IsNullOrEmpty(g.filename) && Mathf.Abs(Seconds(g.time) - want) <= 1.1f);
 	}
 
-	public static bool TopReady { get { return Run2Maps.Active ? Run2Online.Scores.Count > 0 && Ready(Run2Online.Scores[0]) : Ready(GhostOf(RunProTop)); } }
+	public static bool TopReady { get { return Run2Maps.Active && Run2Online.Scores.Count > 0 && Ready(Run2Online.Scores[0]); } }
 
 	public static void WatchTop()
 	{
 		if (me == null || me.on || !TopReady) return;
-		if (Run2Maps.Active) Watch(Run2Online.Scores[0], 1);
-		else WatchGhost(GhostOf(RunProTop), 1);
+		Watch(Run2Online.Scores[0], 1);
 	}
 
 	public static void WatchGhost(GhostDoc g, int place) { if (me != null && g != null) me.StartCoroutine(me.FetchGhost(g, place)); }
@@ -598,7 +597,7 @@ public class Run2Spectate : MonoBehaviour
 		time.text = run ? Clock(Mathf.Min(clock, t.replay.Length)) : "LIVE";
 		total.text = run ? Clock(t.replay.Length) : "";
 		fast.transform.parent.parent.gameObject.SetActive(Run2Maps.Active);
-		fast.text = Mathf.RoundToInt(speed * BhopMotor.ShownSpeed).ToString();
+		fast.text = Run2BhopHud.SpeedWords(speed);
 		count.text = (OnBoard ? "#" + t.replay.place + " of " + Places : at + 1 + " / " + list.Count) + "     " + Run2Keys.Name(Run2Bind.Jump) + ": " + (behind ? "their eyes" : "from behind");
 	}
 }
@@ -622,7 +621,6 @@ public class Run2WatchRow : MonoBehaviour
 	public static void Add(GameObject row, Text nick, GameNetwork.ScoreData s, int place)
 	{
 		if (s.nick == Run2Online.MyNick) Run2Custom.Stamp(nick);
-		Add(row, nick, () => Run2Spectate.Ready(Run2Spectate.GhostOf(s)), () => Run2Spectate.WatchGhost(Run2Spectate.GhostOf(s), place));
 	}
 
 	bool Seen()

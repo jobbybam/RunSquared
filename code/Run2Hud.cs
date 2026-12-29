@@ -232,6 +232,7 @@ public class Run2Hud : MonoBehaviour
 
 	void OneKey(Rect r, string name, bool down, Color lit, float u)
 	{
+		name = Run2Words.T(name);
 		GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, down ? lit : new Color(.05f, .05f, .05f, .62f), 0f, 7f * u);
 		keyStyle.fontSize = Mathf.RoundToInt((name.Length > 5 ? 9f : name.Length > 1 ? 14f : 20f) * u);
 		keyStyle.normal.textColor = down ? (Color)Run2Menu.Ink : lit;

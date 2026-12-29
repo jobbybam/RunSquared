@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 public class Run2BhopHud : MonoBehaviour
 {
-	const float U = 1.645f, MapReach = 34f;
+	const float U = 1.645f, MapReach = 40f;
 	static readonly Color Dark = new Color(.07f, .07f, .07f, .78f);
 	static readonly Vector2 TopLeft = new Vector2(0f, 1f), Top = new Vector2(.5f, 1f), Mid = new Vector2(.5f, .5f);
 
@@ -16,20 +16,37 @@ public class Run2BhopHud : MonoBehaviour
 
 	class Win { public string nick, time; public float at; }
 
-	const int WinsShown = 3;
+	const int WinsShown = 1;
+	public static readonly Color Gold = new Color(1f, .85f, .15f);
+	static readonly System.Text.RegularExpressions.Regex clockTail = new System.Text.RegularExpressions.Regex(@"\s*\[[\d:.]*\]?$");
+
+	static void Split(string text, float seconds, out string nick, out string time)
+	{
+		text = (text ?? "").Trim();
+		var m = clockTail.Match(text);
+		nick = m.Success ? text.Substring(0, m.Index) : text;
+		time = m.Success && m.Value.EndsWith("]") ? m.Value.Trim().Trim('[', ']') : "";
+		if (time == "" && seconds > 0f) time = Run2Maps.Clock(Mathf.RoundToInt(seconds * 1000f));
+	}
+
+	public static string WithTime(string text, float seconds)
+	{
+		string nick, time;
+		Split(text, seconds, out nick, out time);
+		return time == "" ? nick : nick + " [" + time + "]";
+	}
 	static readonly List<Win> wins = new List<Win>();
 	static string winsRoom = "";
 
-	public static void Won(string text, float seconds = 0f)
+	public static void Won(string text, float seconds = 0f, bool about = false)
 	{
 		if (me == null) return;
-		text = Run2Online.Clean(text ?? "", 70).Trim();
-		int cut = text.LastIndexOf(" [");
-		string nick = cut > 0 && text.EndsWith("]") ? text.Substring(0, cut) : text;
-		string time = cut > 0 && text.EndsWith("]") ? text.Substring(cut + 2, text.Length - cut - 3) : seconds > 0f ? Run2Maps.Clock(Mathf.RoundToInt(seconds * 1000f)) : "";
+		string nick, time;
+		Split(Run2Online.Clean(text ?? "", 70), about ? 0f : seconds, out nick, out time);
+		if (about && time == "" && seconds > 0f) { int ds = Mathf.RoundToInt(seconds * 10f); time = "~" + (ds / 600).ToString("00") + ":" + (ds / 10 % 60).ToString("00") + "." + ds % 10; }
 		if (nick == "") return;
 		var same = wins.FirstOrDefault(w => Time.unscaledTime - w.at < 3f && w.nick.StartsWith(nick.Substring(0, Mathf.Min(15, nick.Length))));
-		if (same != null) { if (same.time == "") same.time = time; me.slow = 0f; return; }
+		if (same != null) { if (time != "" && (same.time == "" || same.time[0] == '~')) same.time = time; me.slow = 0f; return; }
 		wins.Insert(0, new Win { nick = nick, time = time, at = Time.unscaledTime });
 		if (wins.Count > WinsShown) wins.RemoveAt(WinsShown);
 		me.slow = 0f;
@@ -80,10 +97,10 @@ public class Run2BhopHud : MonoBehaviour
 
 	public static void Say(string type, string text, string nick)
 	{
-		if (me == null) return;
+		if (me == null || type == "king") return;
 		string s = type == "msg" ? "<b>" + nick + ":</b> " + text
 			: type == "notification" ? "<color=#B8B8B8>" + text + "</color>"
-			: type == "king" ? "<b>New leader:</b> " + text : "<color=#B8B8B8>" + text + "</color>";
+			: "<color=#B8B8B8>" + text + "</color>";
 		me.lines.Add(new Line { text = s, until = Time.unscaledTime + 9f });
 		if (me.lines.Count > (Run2Look.AutoButtons ? 4 : 6)) me.lines.RemoveAt(0);
 	}
@@ -154,14 +171,19 @@ public class Run2BhopHud : MonoBehaviour
 		Icon(RoundButton("gear", root, 59f, 48f, "Esc", () => { if (help != null) help.Run2Pause(); }), "settingsicon", 46f);
 
 		var ring = Disc("minimap", root, TopLeft, new Vector2(189f * U, -115f * U), 196f * U, new Color(.05f, .05f, .05f, .95f));
-		ring.gameObject.AddComponent<Mask>();
 		ring.GetComponent<Image>().raycastTarget = false;
-		picture = new RenderTexture(320, 320, 24) { antiAliasing = 2 };
+		picture = new RenderTexture(640, 640, 24, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
 		var raw = Run2Menu.Rect("picture", ring, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, Mid).gameObject.AddComponent<RawImage>();
 		raw.texture = picture;
 		raw.raycastTarget = false;
+		var look = Shader.Find("Run2/MinimapLook");
+		if (look != null) raw.material = new Material(look);
 		map = ring;
-		Mark(Color.white);
+		Mark(Color.white).rectTransform.sizeDelta = new Vector2(36f, 42f);
+		goal = Disc("finish", ring, Mid, Vector2.zero, 24f, new Color(1f, .62f, .1f)).GetComponent<Image>();
+		goal.raycastTarget = false;
+		Rim(goal);
+		goal.enabled = false;
 		var shader = Shader.Find("Run2/Minimap");
 		if (shader != null)
 		{
@@ -172,7 +194,7 @@ public class Run2BhopHud : MonoBehaviour
 			eye.nearClipPlane = .1f;
 			eye.farClipPlane = 300f;
 			eye.clearFlags = CameraClearFlags.SolidColor;
-			eye.backgroundColor = new Color(.05f, .05f, .05f);
+			eye.backgroundColor = new Color(.05f, .05f, .05f, 0f);
 			eye.cullingMask = ~(1 << 5 | 1 << 2);
 			eye.allowHDR = eye.allowMSAA = false;
 			eye.useOcclusionCulling = false;
@@ -183,12 +205,24 @@ public class Run2BhopHud : MonoBehaviour
 		People(RoundButton("spectate", root, 326f, 134f, Run2Keys.Name(Run2Bind.Spectate), () => Run2Spectate.Toggle()), new Vector2(0f, 4f), 1.25f);
 		if (Run2Maps.Active) Icon(RoundButton("chat", root, 298f, 196f, Run2Keys.Name(Run2Bind.Chat), () => { if (help != null) help.Run2OpenChat(); }), "chaticon", 48f);
 
-		deaths = Run2Menu.Words(Run2Menu.Rect("deaths", root, Vector2.one, Vector2.one, new Vector2(-35f * U, -82f * U - 136f), new Vector2(700f, 260f), Vector2.one), "", 34, TextAnchor.UpperRight, Color.white);
-		deaths.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(2f, -2f);
+		deaths = Run2Menu.Rect("deaths", root, Vector2.one, Vector2.one, new Vector2(-35f * U, -82f * U - 136f), new Vector2(700f, 260f), Vector2.one);
+		for (int i = 0; i < DeathsShown; i++)
+		{
+			var one = deadRows[i] = Run2Menu.Rect("death", deaths, Vector2.one, Vector2.one, new Vector2(0f, -44f * i), new Vector2(700f, 42f), Vector2.one);
+			var words = Run2Menu.Words(Run2Menu.Rect("name", one, Vector2.zero, Vector2.one, new Vector2(-23f, 0f), new Vector2(-46f, 0f), Mid), "", 34, TextAnchor.MiddleRight, Blood);
+			((Run2Text)words).Raw = true;
+			words.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(2f, -2f);
+			var skull = Run2Menu.Box("skull", one, new Vector2(1f, .5f), new Vector2(1f, .5f), Vector2.zero, new Vector2(36f, 36f), new Vector2(1f, .5f), Blood).GetComponent<Image>();
+			skull.sprite = Skull;
+			skull.raycastTarget = false;
+			skull.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(2f, -2f);
+			one.gameObject.SetActive(false);
+		}
 		autoJump = AutoButton(root, "AUTO JUMP  <size=20>" + Run2Keys.Name(Run2Bind.AutoJump) + "</size>", -30f, Run2Auto.PressJump);
 		autoWalk = AutoButton(root, "AUTO WALK  <size=20>" + Run2Keys.Name(Run2Bind.AutoWalk) + "</size>", -100f, Run2Auto.PressWalk);
 
 		talk = Run2Menu.Words(Run2Menu.Rect("talk", root, TopLeft, TopLeft, new Vector2(21f * U, -228f * U), new Vector2(760f, 300f), TopLeft), "", 38, TextAnchor.UpperLeft, Color.white);
+		((Run2Text)talk).Raw = true;
 		talk.horizontalOverflow = HorizontalWrapMode.Wrap;
 		talk.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(2f, -2f);
 
@@ -205,8 +239,14 @@ public class Run2BhopHud : MonoBehaviour
 		code = Run2Menu.Words(Run2Menu.Rect("words", pill, Vector2.zero, Vector2.one, new Vector2(24f, 0f), Vector2.zero, Mid), "", 32, TextAnchor.MiddleCenter, Color.white);
 		People(pill, new Vector2(-160f, 2f), .95f);
 
-		var lead = Run2Menu.Rect("leader", root, Vector2.one, Vector2.one, new Vector2(-82f * U, -82f * U), new Vector2(900f, 180f), Vector2.one);
-		leader = Run2Menu.Words(lead, "", 38, TextAnchor.UpperRight, Color.white);
+		var lead = Run2Menu.Rect("leader", root, Vector2.one, Vector2.one, new Vector2(-82f * U, -82f * U), new Vector2(690f, 56f), Vector2.one);
+		leader = Run2Menu.Words(lead, "", 38, TextAnchor.UpperRight, Gold);
+		leader.resizeTextForBestFit = true;
+		leader.resizeTextMinSize = 16;
+		leader.resizeTextMaxSize = 38;
+		leader.horizontalOverflow = HorizontalWrapMode.Wrap;
+		leader.verticalOverflow = VerticalWrapMode.Truncate;
+		((Run2Text)leader).Raw = true;
 		leader.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(2f, -2f);
 		var cr = Run2Menu.Box("crown", root, Vector2.one, Vector2.one, new Vector2(-35f * U, -82f * U), new Vector2(62f, 56f), Vector2.one, king != null ? Color.white : Color.clear);
 		cr.GetComponent<Image>().sprite = king;
@@ -235,13 +275,32 @@ public class Run2BhopHud : MonoBehaviour
 	}
 
 	readonly List<Line> fallen = new List<Line>();
-	Text deaths;
+	const int DeathsShown = 5;
+	static readonly Color Blood = new Color(1f, .22f, .18f);
+	RectTransform deaths;
+	readonly RectTransform[] deadRows = new RectTransform[DeathsShown];
+	static Sprite skullPic;
+
+	static Sprite Skull
+	{
+		get
+		{
+			if (skullPic != null) return skullPic;
+			return skullPic = Draw((x, y) =>
+			{
+				float a = Mathf.Abs(x);
+				float head = .64f - new Vector2(x, y - .24f).magnitude, jaw = Mathf.Min(.36f - a, Mathf.Min(y + .8f, .1f - y));
+				float eye = new Vector2(a - .27f, y - .16f).magnitude - .18f, nose = Mathf.Max(a + (y + .06f) * .5f, Mathf.Max(y + .06f, -.27f - y)), teeth = Mathf.Max(Mathf.Abs(a - .12f) - .03f, y + .5f);
+				return Mathf.Min(Mathf.Max(head, jaw), Mathf.Min(eye, Mathf.Min(nose, teeth))) * 64f;
+			});
+		}
+	}
 
 	public static void Died(string nick)
 	{
 		if (me == null) return;
-		me.fallen.Add(new Line { text = nick + " died", until = Time.unscaledTime + 3f });
-		if (me.fallen.Count > 5) me.fallen.RemoveAt(0);
+		me.fallen.Add(new Line { text = nick, until = Time.unscaledTime + 3f });
+		if (me.fallen.Count > DeathsShown) me.fallen.RemoveAt(0);
 	}
 
 	Image autoJump, autoWalk;
@@ -269,11 +328,22 @@ public class Run2BhopHud : MonoBehaviour
 		if (picture != null) { picture.Release(); Destroy(picture); }
 	}
 
+	Image goal;
+	FinishProp finish;
+
+	static void Rim(Image i)
+	{
+		var o = i.gameObject.AddComponent<Outline>();
+		o.effectColor = new Color(0f, 0f, 0f, .9f);
+		o.effectDistance = new Vector2(2f, -2f);
+	}
+
 	Image Mark(Color c)
 	{
 		var i = Run2Menu.Box("mark", map, Mid, Mid, Vector2.zero, new Vector2(30f, 34f), Mid, c).GetComponent<Image>();
 		i.sprite = Arrow;
 		i.raycastTarget = false;
+		Rim(i);
 		marks.Add(i);
 		return i;
 	}
@@ -284,13 +354,14 @@ public class Run2BhopHud : MonoBehaviour
 		others = FindObjectsOfType<NetworkPlayerMp>();
 		if (body == null && fpc != null) body = fpc.GetComponent<CharacterController>();
 		bool bhop = Run2Maps.Active;
+		if (!bhop && finish == null) finish = FindObjectOfType<FinishProp>();
 		int number;
 		string id = Run2Room.In ? Run2Room.Code : bhop ? Run2Online.RoomId : invite != null && int.TryParse(invite.roomcode, out number) ? invite.roomcode : "";
 		code.text = !string.IsNullOrEmpty(id) ? (id.Length > 5 ? "ROOM: " : "ROOM CODE: ") + id : Run2Fight.On ? "FIGHT" : !bhop || Run2Online.Joined ? "ONLINE" : Run2Online.Wanted ? "CONNECTING..." : "OFFLINE";
-		leader.text = Run2Fight.On ? Run2Fight.Leader : !bhop ? ""  : string.Join("\n", wins.Select(w => w.nick + (w.time != "" ? " [" + w.time + "]" : "")).ToArray());
-		float below = Mathf.Max(1, Run2Fight.On || !bhop ? 1 : wins.Count) * 46f + 20f;
+		leader.text = Run2Fight.On ? Run2Fight.Leader : string.Join("\n", wins.Select(w => w.nick + (w.time != "" ? " [" + w.time + "]" : "")).ToArray());
+		float below = Mathf.Max(1, Run2Fight.On ? 1 : wins.Count) * 46f + 20f;
 		((RectTransform)topButton.transform).anchoredPosition = new Vector2(-35f * U, -82f * U - below);
-		((RectTransform)deaths.transform.parent).anchoredPosition = new Vector2(-35f * U, -82f * U - below - 70f);
+		deaths.anchoredPosition = new Vector2(-35f * U, -82f * U - below - 70f);
 		crown.SetActive(leader.text != "");
 		topButton.SetActive(Run2Spectate.TopReady);
 
@@ -336,18 +407,43 @@ public class Run2BhopHud : MonoBehaviour
 		if (speedBox.activeSelf != Run2Settings.ShowSpeed) speedBox.SetActive(Run2Settings.ShowSpeed);
 		float now = BhopMotor.Speed;
 		if (!BhopMotor.Active) now = body != null && fpc.enabled ? new Vector2(body.velocity.x, body.velocity.z).magnitude : 0f;
-		speed.text = Mathf.RoundToInt(now * BhopMotor.ShownSpeed).ToString();
+		speed.text = SpeedWords(now);
 		if (lines.Count > 0 || talk.text != "")
 		{
 			lines.RemoveAll(l => l.until < Time.unscaledTime);
 			talk.text = string.Join("\n", lines.Select(l => l.text).ToArray());
 		}
-		if (fallen.Count > 0 || deaths.text != "")
+		fallen.RemoveAll(l => l.until < Time.unscaledTime);
+		for (int i = 0; i < DeathsShown; i++)
 		{
-			fallen.RemoveAll(l => l.until < Time.unscaledTime);
-			deaths.text = string.Join("\n", fallen.Select(l => l.text).ToArray());
+			bool on = i < fallen.Count;
+			if (deadRows[i].gameObject.activeSelf != on) deadRows[i].gameObject.SetActive(on);
+			if (on) deadRows[i].GetComponentInChildren<Text>().text = fallen[i].text;
 		}
 		if (fpc != null) Map();
+	}
+
+	readonly Vector3[] walked = new Vector3[6];
+	int steps;
+	float pace, nextPace;
+
+	void FixedUpdate()
+	{
+		if (Run2Maps.Active || fpc == null) { steps = 0; pace = 0f; return; }
+		var p = fpc.transform.position;
+		p.y = 0f;
+		if (steps > 0 && (p - walked[(steps - 1) % 6]).magnitude > Time.fixedDeltaTime * 150f) steps = 0;
+		walked[steps++ % 6] = p;
+		if (Time.time < nextPace) return;
+		nextPace = Time.time + .05f;
+		int n = Mathf.Min(steps - 1, 2);
+		pace = n > 0 ? (p - walked[(steps - 1 - n) % 6]).magnitude / (n * Time.fixedDeltaTime) : 0f;
+	}
+
+	public static string SpeedWords(float flat)
+	{
+		if (Run2Maps.Active) return Mathf.RoundToInt(flat * BhopMotor.ShownSpeed).ToString();
+		return (me != null && !Run2Spectate.On ? me.pace : flat).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " <size=20>m/s</size>";
 	}
 
 	void Map()
@@ -360,11 +456,18 @@ public class Run2BhopHud : MonoBehaviour
 			eye.transform.SetPositionAndRotation(p + Vector3.up * 12f, Quaternion.Euler(90f, yaw, 0f));
 			eye.Render();
 		}
+		var end = Run2Maps.Active ? Run2Maps.Goal : finish != null ? finish.transform.position : (Vector3?)null;
+		goal.enabled = end != null;
+		if (end != null)
+		{
+			var d = Quaternion.Euler(0f, -yaw, 0f) * (end.Value - p);
+			goal.rectTransform.anchoredPosition = Vector2.ClampMagnitude(new Vector2(d.x, d.z) * r / MapReach, r - 12f);
+		}
 		int n = 1;
 		foreach (var o in others)
 		{
 			if (Run2Look.Solo || Run2Fight.On || o == null || !o.isActiveAndEnabled) continue;
-			var m = n < marks.Count ? marks[n] : Mark(new Color(.12f, .12f, .12f));
+			var m = n < marks.Count ? marks[n] : Mark(new Color(.35f, .8f, 1f));
 			n++;
 			var d = Quaternion.Euler(0f, -yaw, 0f) * (o.transform.position - p);
 			m.rectTransform.anchoredPosition = Vector2.ClampMagnitude(new Vector2(d.x, d.z) * r / MapReach, r - 14f);

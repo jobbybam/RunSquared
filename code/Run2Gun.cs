@@ -12,7 +12,9 @@ public class Run2Gun
 	public static Vector3 Eye = new Vector3(0f, 1.78f, -.05f);
 	const float ShotFrom = .05f, AutoFrom = 3.7f, AutoTo = 6.1f, AutoSpeed = 4f / 3f, AutoEnd = 6.73f, ShotEnd = 1.93f;
 	const float Between = .1f;
-	const int Magazine = 20;
+	public const int Magazine = 40;
+	static readonly Vector3 SightBack = new Vector3(.0876f, 1.7575f, .395f), SightFront = new Vector3(.0839f, 1.7475f, .958f), SightUp = new Vector3(-.044f, .999f, 0f);
+	const float SightFar = .3f, AimTime = .16f;
 
 	public readonly Transform root;
 	readonly Transform hold;
@@ -30,12 +32,31 @@ public class Run2Gun
 	readonly Material flashPaint;
 	Clip clip;
 	float time, end, speed = 1f, blend, blendFor, since = 9f, lit;
-	bool auto, held;
+	bool auto, held, aiming;
+	float aim;
 	int left = Magazine;
 
 	public bool Busy { get { return clip != clips[2]; } }
 
 	public int Rounds { get { return left; } }
+
+	public float Aimed { get { return Mathf.SmoothStep(0f, 1f, aim); } }
+
+	public void Fill() { left = Magazine; }
+
+	public void Away()
+	{
+		aim = lit = 0f;
+		aiming = auto = held = false;
+		sound.Stop();
+		flash.gameObject.SetActive(false);
+	}
+
+	public void Aim(bool down)
+	{
+		aiming = down && !Reloading && clip != Named("Equip");
+		if (aiming && clip == Named("Inspect")) { Play(2, 0f, .12f); end = 1e9f; }
+	}
 
 	public bool Reloading { get { return clip == Named("Reload"); } }
 
@@ -174,7 +195,6 @@ public class Run2Gun
 
 	public void Equip()
 	{
-		left = Magazine;
 		auto = held = false;
 		Play(Named("Equip"), 0f, Named("Equip").Length, 1.6f, 0f);
 		sound.Stop();
@@ -183,7 +203,7 @@ public class Run2Gun
 
 	public void Inspect()
 	{
-		if (clip == Named("Reload") || clip == Named("Equip")) return;
+		if (clip == Named("Reload") || clip == Named("Equip") || aiming) return;
 		Play(Named("Inspect"), 0f, Named("Inspect").Length, 1f, .15f);
 	}
 
@@ -237,6 +257,13 @@ public class Run2Gun
 		var half = Quaternion.Slerp(Quaternion.identity, turn, .6f);
 		root.localPosition = pivot + half * (-Eye - pivot) + move * .7f;
 		root.localRotation = half;
+		aim = Mathf.MoveTowards(aim, aiming ? 1f : 0f, dt / AimTime);
+		if (aim > 0f)
+		{
+			var level = Quaternion.Slerp(Quaternion.identity, turn, .1f) * Quaternion.Inverse(Quaternion.LookRotation(SightFront - SightBack, SightUp));
+			root.localPosition = Vector3.Lerp(root.localPosition, Vector3.forward * SightFar - level * SightBack + move * .08f, Aimed);
+			root.localRotation = Quaternion.Slerp(half, level, Aimed);
+		}
 		if (arms != null) arms.Follow();
 		if (eye != null) hold.localScale = new Vector3(1f, 1f, Mathf.Tan(Wide * .5f * Mathf.Deg2Rad) / Mathf.Tan(eye.fieldOfView * .5f * Mathf.Deg2Rad));
 

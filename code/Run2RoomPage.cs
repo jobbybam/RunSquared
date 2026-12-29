@@ -150,6 +150,7 @@ public class Run2RoomPage : MonoBehaviour
 		var b = Run2Menu.Round("field " + hint, on, Mid, Mid, new Vector2(0f, y), new Vector2(560f, 84f), Mid, new Color(.2f, .2f, .2f, 1f));
 		var t = Run2Menu.Words(Run2Menu.Rect("in", b, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-48f, -10f), Mid), "", 36, TextAnchor.MiddleLeft, Color.white);
 		var h = Run2Menu.Words(Run2Menu.Rect("hint", b, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-48f, -10f), Mid), hint, 30, TextAnchor.MiddleLeft, Run2Menu.Sub);
+		((Run2Text)t).Raw = true;
 		t.supportRichText = false;
 		var f = b.gameObject.AddComponent<InputField>();
 		f.textComponent = t;

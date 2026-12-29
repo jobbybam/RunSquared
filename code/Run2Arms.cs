@@ -123,6 +123,7 @@ public class Run2Arms
 	{
 		if (knife == shown) return;
 		shown = knife;
+		drawn = 0f;
 		var skin = Run2Knives.Get(knife);
 		if (skin != null && skin.kind == Run2Knives.Gun) return;
 		bool painted = skin != null && skin.mats.Length > 0;
@@ -149,6 +150,19 @@ public class Run2Arms
 		family = kind == 2 ? 0 : kind == 1 ? 2 : kind == 3 && clips.Length > 9 ? 3 : kind == 4 && sword != null ? 4 : 1;
 		clip = 0;
 		time = blend = 0f;
+	}
+
+	const float DrawTime = .5f;
+	float drawn = DrawTime;
+
+	void Draw(float dt, ref Vector3 move, ref Quaternion turn)
+	{
+		if (drawn >= DrawTime) return;
+		drawn += dt;
+		float t = Mathf.Clamp01(drawn / DrawTime) - 1f;
+		float away = -(t * t * (2.4f * t + 1.4f));
+		move += new Vector3(.05f, -.42f, -.08f) * away;
+		turn = turn * Quaternion.Euler(-32f * away, 14f * away, 38f * away);
 	}
 
 	public void Inspect(int which)
@@ -203,6 +217,7 @@ public class Run2Arms
 	public void Step(float dt, Vector3 move, Quaternion turn)
 	{
 		hold.localScale = Vector3.one;
+		Draw(dt, ref move, ref turn);
 		var c = clips[Family[family][clip]];
 		time += dt;
 		float length = (c.frames - 1) / Rate;

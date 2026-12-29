@@ -184,7 +184,13 @@ public class Run2People : MonoBehaviour
 		if (p.body == null || string.IsNullOrEmpty(p.nick)) return;
 		var d = p.body.targetPos - new Vector3(0f, 10f, 0f);
 		bool there = new Vector2(d.x, d.z).magnitude < Start && Mathf.Abs(d.y) < 4f;
-		if (!there) { p.away = true; return; }
+		if (!there)
+		{
+			if (!p.away) p.leftAt = p.atStart ? Time.unscaledTime : 0f;
+			p.away = true;
+			return;
+		}
+		p.atStart = true;
 		if (!p.away) return;
 		p.away = false;
 		if (Time.unscaledTime > p.finished + 4f && p.reached == 0f) Died(p.nick);
@@ -194,10 +200,10 @@ public class Run2People : MonoBehaviour
 	{
 		if (p.body == null || string.IsNullOrEmpty(p.nick)) return;
 		bool there = Run2Maps.AtFinish(p.body.targetPos);
-		if (there && !p.onEnd && p.away) p.reached = Time.unscaledTime;
+		if (there && !p.onEnd && p.away) { p.reached = Time.unscaledTime; p.ran = p.leftAt > 0f ? Time.unscaledTime - p.leftAt : 0f; }
 		p.onEnd = there;
 		if (p.reached == 0f || Time.unscaledTime < p.reached + 2f) return;
-		if (p.finished < p.reached - 3f) { p.finished = Time.unscaledTime; Run2BhopHud.Won(p.nick); }
+		if (p.finished < p.reached - 3f) { p.finished = Time.unscaledTime; Run2BhopHud.Won(p.nick, p.ran, true); }
 		p.reached = 0f;
 	}
 

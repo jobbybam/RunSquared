@@ -171,7 +171,7 @@ public class Run2Players : MonoBehaviour
 			if (p.effectOn != null) Destroy(p.effectOn);
 			p.effectOn = Sparkle(hips, p.effect - 1);
 		}
-		int holds = p.Mine ? Run2Look.Knife : o.knife;
+		int holds = p.Mine ? Run2Look.InHand : o.knife;
 		if (holds != p.held)
 		{
 			p.held = holds;

@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 public class Run2News : MonoBehaviour
 {
-	public const string Mine = "0.3";
+	public const string Mine = "0.4";
 	const string Page = "https://github.com/jobbybam/RunSquared/releases/latest";
 
 	public static string Address = "https://api.github.com/repos/jobbybam/RunSquared/releases/latest";

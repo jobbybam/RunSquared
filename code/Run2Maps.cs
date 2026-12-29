@@ -71,6 +71,8 @@ public static class Run2Maps
 		return File.ReadAllLines(file).Select(l => l.Split(' ')).Where(l => l.Length == 2 && l[0] == Kinds[kind]).Select(l => l[1]).ToArray();
 	}
 
+	public static bool Retired(string map) { return map == "OldDancin" || map == "OldAlter"; }
+
 	public static int Kind { get; private set; }
 
 	public static string Best(string map)
@@ -113,6 +115,7 @@ public static class Run2Maps
 		portals.Clear();
 		ends = null;
 		textures.Clear();
+		Goal = null;
 		dead = finished = hasDrop = dropNow = stopped = Boxed = false;
 		portalWait = 0;
 		Run2Mover.Traps.Clear();
@@ -139,7 +142,7 @@ public static class Run2Maps
 		var fizik = (Dictionary<object, object>)MapPickle.Load(File.ReadAllBytes(Path.Combine(Folder, "fizik.pkl")));
 		object phys;
 		Profile = 0;
-		if (fizik.TryGetValue(current, out phys))
+		if (fizik.TryGetValue(current == "OldDancin" ? "Dancin" : current == "OldAlter" ? "AlterRebake" : current, out phys))
 			Profile = Mathf.Max(0, Array.IndexOf(new[] { "1SpeedrunFizik", "7KzFizik", "3SurfFizik", "4ParkourFizik", "6ParkourCustomFizik" }, (string)((List<object>)phys)[0]));
 		else if (List(2).Contains(current)) Profile = 2;
 		else if (List(4).Contains(current)) Profile = 5;
@@ -154,7 +157,8 @@ public static class Run2Maps
 		var root = new GameObject("Bhop map " + current).transform;
 
 		Shader.SetGlobalVector("_MapOffset", off);
-		Looks(d, off, root);
+		string better = Path.Combine(Folder, current + ".look");
+		Looks(File.Exists(better) ? (Dictionary<object, object>)MapPickle.Load(File.ReadAllBytes(better)) : d, off, root);
 		Run2Lights.Own = d.ContainsKey("sky") ? OwnPaint((Dictionary<object, object>)d["sky"]) : null;
 		float low = Solids(d, off, root);
 		kill = Mathf.Clamp(low - 12f, -6000f, -6f);
@@ -238,7 +242,7 @@ public static class Run2Maps
 							part.v.Add(V(pv, i, off));
 							part.n.Add(new Vector3(Real(pn[i, 0]), Real(pn[i, 1]), Real(pn[i, 2])));
 							part.uv.Add(new Vector2(Real(pu[i, 0]) * st[0] + st[2], Real(pu[i, 1]) * st[1] + st[3]));
-							if (blend) part.c.Add(pc == null ? new Color(1f, 0f, 0f, 0f) : new Color((float)pc[i, 0], (float)pc[i, 1], (float)pc[i, 2], (float)pc[i, 3]));
+							if (blend) part.c.Add(pc == null ? Color.white : new Color((float)pc[i, 0], (float)pc[i, 1], (float)pc[i, 2], (float)pc[i, 3]));
 							if (lightFile != null) part.lm.Add(pl == null ? Vector2.zero : new Vector2(Real(pl[i, 0]), Real(pl[i, 1])));
 						}
 						part.t.Add(at);
@@ -272,6 +276,10 @@ public static class Run2Maps
 				else
 				{
 					if (flat && light == null) mat.shader = Shader.Find("Run2/Flat");
+					string way = m.ContainsKey("sh") ? m["sh"] as string ?? "" : "";
+					if (way.EndsWith("Particles/Additive")) { mat.shader = Shader.Find("Run2/Glow"); mat.color = Color.white; }
+					else if (way == "Unlit/Transparent" || way == "AlphaSelfIllum") { mat.shader = Shader.Find("Run2/Clear"); mat.color = Color.white; }
+					else if (way.EndsWith("VerticalFog")) { mat.shader = Shader.Find("Run2/Clear"); mat.color = new Color(c.r, c.g, c.b, .8f); }
 					mat.mainTexture = tex;
 				}
 				if (light != null) mat.SetTexture("_Light", light);
@@ -282,6 +290,14 @@ public static class Run2Maps
 				if (light != null) mesh.SetUVs(1, kv.Value.lm);
 				if (blend) mesh.SetColors(kv.Value.c);
 				mesh.SetTriangles(kv.Value.t, 0);
+				var facing = kv.Value.n;
+				if (facing.Any(q => q.sqrMagnitude < .2f))
+				{
+					mesh.RecalculateNormals();
+					var made = mesh.normals;
+					for (int q = 0; q < made.Length; q++) if (facing[q].sqrMagnitude < .2f) facing[q] = made[q];
+					mesh.SetNormals(facing);
+				}
 				var go = Child("look", root);
 				go.layer = Run2Lights.Layer;
 				go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -416,6 +432,7 @@ public static class Run2Maps
 		{
 			var pic = new Texture2D(2, 2, TextureFormat.RGBA32, true);
 			pic.LoadImage((byte[])x["img"]);
+			if (x.ContainsKey("small")) pic.Compress(false);
 			return Finish(pic, x);
 		}
 		int w = Convert.ToInt32(x["w"]), h = Convert.ToInt32(x["h"]);
@@ -464,7 +481,7 @@ public static class Run2Maps
 		t.anisoLevel = Mathf.Max(4, Convert.ToInt32(ts["m_Aniso"]));
 		t.wrapModeU = (TextureWrapMode)Convert.ToInt32(ts["m_WrapU"]);
 		t.wrapModeV = (TextureWrapMode)Convert.ToInt32(ts["m_WrapV"]);
-		t.Apply(true, true);
+		t.Apply(!x.ContainsKey("small"), true);
 		return t;
 	}
 
@@ -644,6 +661,7 @@ public static class Run2Maps
 		float wide = Mathf.Min(size[(thin + 1) % 3], size[(thin + 2) % 3]);
 		wide = Mathf.Clamp(wide * .9f, 2f, 10f);
 		var pad = Child("finish", root).transform;
+		Goal = c + off;
 		pad.SetPositionAndRotation(c + off + up * size[thin] / 2f, Quaternion.FromToRotation(Vector3.up, up));
 		Disc(pad, new Vector3(0f, .02f, 0f), new Vector3(wide, .1f, wide), false, new Color(1f, .62f, .1f));
 		Disc(pad, new Vector3(0f, .05f, 0f), new Vector3(wide * .5f, .12f, wide * .5f), false, Color.white);
@@ -670,6 +688,8 @@ public static class Run2Maps
 		Run2Level.RunReset();
 		dead = finished = dropNow = stopped = Boxed = false;
 	}
+
+	public static Vector3? Goal;
 
 	static Collider[] ends;
 	static float endsAt;

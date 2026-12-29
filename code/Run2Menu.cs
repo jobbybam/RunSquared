@@ -130,7 +130,7 @@ public static class Run2Menu
 		image.preserveAspect = true;
 		var text = go.GetComponentInChildren<Text>(true);
 		text.name = "Run2 label";
-		text.text = label;
+		Run2Words.Label(text, label);
 		var b = go.GetComponent<Button>();
 		b.onClick = new Button.ButtonClickedEvent();
 		Click(b, click);
@@ -173,7 +173,7 @@ public static class Run2Menu
 		((RectTransform)go.transform).anchoredPosition = at;
 		var text = go.GetComponentInChildren<Text>(true);
 		text.name = "Run2 label";
-		text.text = "Motion blur";
+		Run2Words.Label(text, "Motion blur");
 		GameObject on = go.transform.Find("onImg").gameObject, off = go.transform.Find("offImg").gameObject;
 		Action show = () => { on.SetActive(Run2Look.MotionBlur); off.SetActive(!Run2Look.MotionBlur); };
 		var b = go.GetComponent<Button>();
@@ -194,7 +194,7 @@ public static class Run2Menu
 		((RectTransform)go.transform).anchoredPosition = new Vector2(740f, -801f);
 		var text = go.GetComponentInChildren<Text>(true);
 		text.name = "Run2 label";
-		text.text = "Mod Menu";
+		Run2Words.Label(text, "Mod Menu");
 		var b = go.GetComponent<Button>();
 		b.onClick = new Button.ButtonClickedEvent();
 		Click(b, Run2Settings.Show);
@@ -243,7 +243,7 @@ public static class Run2Menu
 
 	public static Text Words(Transform parent, string text, int size, TextAnchor side, Color c)
 	{
-		var t = Rect("text", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Vector2(.5f, .5f)).gameObject.AddComponent<Text>();
+		var t = Rect("text", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Vector2(.5f, .5f)).gameObject.AddComponent<Run2Text>();
 		t.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 		t.text = text;
 		t.fontSize = size;
@@ -298,6 +298,69 @@ public class Run2MapPage : MonoBehaviour
 	Text nothing;
 	readonly Dictionary<string, string[]> info = new Dictionary<string, string[]>();
 	ScrollRect scroll;
+
+	static readonly Dictionary<string, int> online = new Dictionary<string, int>();
+	static readonly Dictionary<string, float> nextAsk = new Dictionary<string, float>();
+	readonly List<string> asking = new List<string>();
+	readonly List<KeyValuePair<string, RectTransform>> counts = new List<KeyValuePair<string, RectTransform>>();
+
+	void OnEnable() { if (me == this) StartCoroutine(Ask()); }
+
+	void OnDisable()
+	{
+		foreach (var r in asking) nextAsk.Remove(r);
+		asking.Clear();
+	}
+
+	System.Collections.IEnumerator Ask()
+	{
+		while (true)
+		{
+			foreach (var c in counts)
+			{
+				if (asking.Count >= 3) break;
+				float next;
+				if (nextAsk.TryGetValue(c.Key, out next) && Time.unscaledTime < next || asking.Contains(c.Key) || !Seen(c.Value.parent)) continue;
+				asking.Add(c.Key);
+				StartCoroutine(Count(c.Key));
+			}
+			yield return new WaitForSecondsRealtime(.05f);
+		}
+	}
+
+	bool Seen(Transform tile)
+	{
+		if (!tile.gameObject.activeInHierarchy) return false;
+		float y = scroll.viewport.InverseTransformPoint(tile.position).y;
+		return y > scroll.viewport.rect.yMin - 200f && y < scroll.viewport.rect.yMax + 200f;
+	}
+
+	System.Collections.IEnumerator Count(string room)
+	{
+		using (var q = UnityEngine.Networking.UnityWebRequest.Get(Run2Online.Info + "/map/" + UnityEngine.Networking.UnityWebRequest.EscapeURL(room)))
+		{
+			q.timeout = 10;
+			yield return q.SendWebRequest();
+			var all = q.result == UnityEngine.Networking.UnityWebRequest.Result.Success ? new JSONObject(q.downloadHandler.text)["mapinfos"] : null;
+			bool good = all != null && all.list != null;
+			nextAsk[room] = Time.unscaledTime + (good ? 45f : 15f);
+			asking.Remove(room);
+			if (!good) yield break;
+			int n = 0;
+			foreach (var one in all.list) if (one["user"] != null) n += Mathf.Clamp((int)one["user"].n, 0, 1000);
+			online[room] = n;
+			foreach (var c in counts) if (c.Key == room) Tell(c);
+		}
+	}
+
+	static void Tell(KeyValuePair<string, RectTransform> c)
+	{
+		int n;
+		c.Value.gameObject.SetActive(online.TryGetValue(c.Key, out n));
+		var t = c.Value.GetComponentInChildren<Text>(true);
+		t.text = n + " " + Run2Words.T("online");
+		t.color = n > 0 ? Color.white : Run2Menu.Sub;
+	}
 
 	public static Run2MapPage Make(CanvasMainMenu main, Canvas[] canvases)
 	{
@@ -458,7 +521,7 @@ public class Run2MapPage : MonoBehaviour
 			string[] about;
 			info.TryGetValue(m, out about);
 			if (tileOf == null) { Debug.LogWarning("[RUN2] the game's map tile was not found"); return; }
-			var tile = CanvasMapList.AddNewElement(tileOf, list, about != null ? "Goal " + about[1] + " s" : "", Run2Settings.Nice(about != null ? about[2] : m).Replace('-', ' '), Run2Fight.Is(m) ? "Fight friends or bots" : Run2Far.Is(m) ? "No speed limit" : best == "" ? "Not finished yet" : "Best " + best);
+			var tile = CanvasMapList.AddNewElement(tileOf, list, about != null ? Run2Words.T("Goal " + about[1] + " s") : "", Run2Settings.Nice(about != null ? about[2] : m).Replace('-', ' '), Run2Words.T(Run2Fight.Is(m) ? "Fight friends or bots" : Run2Far.Is(m) ? "No speed limit" : best == "" ? "Not finished yet" : "Best " + best));
 			tile.name = m;
 			if (!Run2Fight.Is(m) && !Run2Far.Is(m)) Run2Stars.Row(tile, Vector2.zero, new Vector2(72f, 106f), 34f, Run2Stars.Count(m, PlayerPrefs.GetInt("run2_best_" + m, 0)));
 			foreach (var b in tile.GetComponentsInChildren<Button>(true))
@@ -469,6 +532,16 @@ public class Run2MapPage : MonoBehaviour
 			}
 			Texture2D pic;
 			var frame = tile.Find("pnlMap/Image").GetComponent<RawImage>();
+			if (!Run2Fight.Is(m) && !Run2Far.Is(m) && !Run2Maps.Retired(m))
+			{
+				var box = Run2Menu.Round("online", frame.transform, Vector2.one, Vector2.one, new Vector2(-10f, -10f), new Vector2(136f, 40f), Vector2.one, new Color(.05f, .05f, .05f, .82f));
+				box.GetComponent<Image>().raycastTarget = false;
+				var say = Run2Menu.Words(box, "", 22, TextAnchor.MiddleCenter, Color.white);
+				say.raycastTarget = false;
+				var c = new KeyValuePair<string, RectTransform>(Run2Online.RoomName(m), box);
+				counts.Add(c);
+				Tell(c);
+			}
 			if (pictures.TryGetValue(m, out pic)) { frame.texture = pic; continue; }
 			string file = Path.Combine(Application.streamingAssetsPath, "bhop", "thumbs", m + ".jpg");
 			if (!File.Exists(file)) continue;
@@ -532,7 +605,7 @@ public class Run2JoinChoice : MonoBehaviour
 	{
 		Bhop = bhop;
 		join.ClearRoomId();
-		join.titleText.text = bhop ? "ENTER BHOP PRO ROOM ID" : "ENTER RUN PRO ROOM ID";
+		join.titleText.text = Run2Words.T(bhop ? "ENTER BHOP PRO ROOM ID" : "ENTER RUN PRO ROOM ID");
 		ask.SetActive(false);
 	}
 }

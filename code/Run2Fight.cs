@@ -9,9 +9,9 @@ using UnityEngine.UI;
 public class Run2Fight : MonoBehaviour
 {
 	public const string Name = "Industrial";
-	const int Body = 1, Head = 2, Legs = 3, FirstBot = 101, MostBots = 8;
+	const int Body = 1, Head = 2, Legs = 3, Blade = 4, FirstBot = 101, MostBots = 8;
 	const float Wait = 3f;
-	static readonly int[] Damage = { 0, 30, 100, 20 }, BotDamage = { 0, 16, 40, 10 };
+	static readonly int[] Damage = { 0, 30, 100, 20, 100 }, BotDamage = { 0, 16, 40, 10, 100 };
 	static readonly string[] Skills = { "EASY", "NORMAL", "HARD" };
 	static readonly string[] BotNames = { "Bot Rusty", "Bot Crane", "Bot Diesel", "Bot Cargo", "Bot Barrel", "Bot Pallet", "Bot Gasket", "Bot Forklift" };
 
@@ -20,7 +20,7 @@ public class Run2Fight : MonoBehaviour
 		public int id, hp = 100, kills, deaths;
 		public string nick = "";
 		public bool alive;
-		public float back, safe, bullets = 12f, bulletsAt;
+		public float back, safe, bullets = 12f, bulletsAt, stabAt;
 		public bool Bot { get { return id >= FirstBot; } }
 	}
 
@@ -39,7 +39,9 @@ public class Run2Fight : MonoBehaviour
 	readonly Image[] cross = new Image[4], mark = new Image[4];
 	FirstPersonController fpc;
 	GameScene game;
-	bool ready, down, oldCross;
+	bool ready, down, oldCross, asking;
+	float stabAt;
+	GameObject ammoBox;
 	int skill, bots;
 	float nextState, nextMoves, nextInfos, hurtAt = -9f, markUntil, backAt, speedAt, boardAt;
 	string killer = "";
@@ -64,7 +66,7 @@ public class Run2Fight : MonoBehaviour
 
 	public static int GunId { get { if (gunId < 0) { var g = Run2Knives.All.FirstOrDefault(k => k.kind == Run2Knives.Gun); gunId = g == null ? 1 : g.id; } return gunId; } }
 
-	public static int Holds { get { return On ? GunId : Run2Look.Knife; } }
+	public static int Holds { get { return Run2Look.InHand; } }
 
 	public static string Score { get { Fighter f; return me != null && me.all.TryGetValue(MyId, out f) ? f.kills + (f.kills == 1 ? " KILL" : " KILLS") : "0 KILLS"; } }
 
@@ -102,7 +104,7 @@ public class Run2Fight : MonoBehaviour
 		streaks.Clear();
 		holes.Clear();
 		feed.Clear();
-		ready = down = false;
+		ready = down = asking = false;
 		fpc = null;
 		hud = page = board = null;
 		nextState = nextMoves = nextInfos = 0f;
@@ -125,6 +127,7 @@ public class Run2Fight : MonoBehaviour
 		holeMat = new Material(Shader.Find("Legacy Shaders/Particles/Alpha Blended")) { mainTexture = Run2BhopHud.Circle.texture };
 		holeMat.SetColor("_TintColor", new Color(.02f, .02f, .02f, .5f));
 		Hud();
+		asking = true;
 	}
 
 	static AudioClip Beep(float pitch, float length, float fade)
@@ -244,6 +247,29 @@ public class Run2Fight : MonoBehaviour
 		Ask("{\"k\":\"shot\"," + P(end) + ",\"t\":" + who + ",\"h\":" + part + "}");
 	}
 
+	const float Reach = 2.5f, StabEvery = .4f;
+
+	public static bool CanStab { get { return me != null && me.ready && !me.down && Time.time >= me.stabAt; } }
+
+	public static void Stab(Transform eye)
+	{
+		if (!CanStab) return;
+		me.stabAt = Time.time + StabEvery;
+		int who = 0;
+		float near = Reach;
+		foreach (var f in me.all.Values)
+		{
+			Vector3 at;
+			if (f.id == MyId || !Where(f.id, out at)) continue;
+			float along, side = Near(eye.position, eye.forward, at - Vector3.up * .5f, at + Vector3.up * .9f, out along);
+			float far = new Vector2(at.x - eye.position.x, at.z - eye.position.z).magnitude;
+			if (side > .75f || along <= 0f || far > near || Mathf.Abs(at.y - eye.position.y) > 2.2f || !Clear(eye.position, at + Vector3.up * .5f)) continue;
+			near = far;
+			who = f.id;
+		}
+		if (who != 0) Ask("{\"k\":\"stab\",\"t\":" + who + "}");
+	}
+
 	public static void BotShot(Run2Bot b, Vector3 eye, Vector3 way, int target)
 	{
 		RaycastHit wall;
@@ -299,8 +325,19 @@ public class Run2Fight : MonoBehaviour
 	public static void Serve(int id, JSONObject d)
 	{
 		Fighter f;
-		if (!On || me == null || !Host || !me.all.TryGetValue(id, out f) || !f.alive || Run2Online.Str(d, "k") != "shot") return;
+		if (!On || me == null || !Host || !me.all.TryGetValue(id, out f) || !f.alive) return;
+		string what = Run2Online.Str(d, "k");
 		float now = Time.time;
+		if (what == "stab")
+		{
+			Vector3 a, b;
+			int to = I(d, "t");
+			if (now < f.stabAt || to == id || !Where(id, out a) || !Where(to, out b) || Vector3.Distance(a, b) > Reach + 2.5f) return;
+			f.stabAt = now + StabEvery * .75f;
+			me.Hurt(to, id, Blade);
+			return;
+		}
+		if (what != "shot") return;
 		f.bullets = Mathf.Min(12f, f.bullets + (now - f.bulletsAt) * 12f);
 		f.bulletsAt = now;
 		if (f.bullets < 1f) return;
@@ -373,7 +410,7 @@ public class Run2Fight : MonoBehaviour
 		for (int i = 0; i < MostBots; i++)
 		{
 			int id = FirstBot + i;
-			bool want = i < bots;
+			bool want = !asking && i < bots;
 			if (want == all.ContainsKey(id)) continue;
 			nextState = nextInfos = 0f;
 			if (want)
@@ -457,8 +494,8 @@ public class Run2Fight : MonoBehaviour
 		if (target == mine) hurtAt = Time.time;
 		if (by == mine)
 		{
-			markUntil = Time.time + (hp <= 0 ? .4f : .16f);
-			foreach (var m in mark) m.color = hp <= 0 || part == Head ? new Color(1f, .25f, .2f) : Color.white;
+			markUntil = Time.time + (hp <= 0 ? .5f : .25f);
+			foreach (var m in mark) m.color = hp <= 0 ? new Color(1f, .2f, .15f) : Color.white;
 			ear.PlayOneShot(hp <= 0 ? ding : tick, .7f);
 		}
 		if (hp <= 0) Fell(f, Get(by), part);
@@ -496,14 +533,14 @@ public class Run2Fight : MonoBehaviour
 	void Fell(Fighter f, Fighter by, int part)
 	{
 		f.alive = false;
-		feed.Add(new KeyValuePair<string, float>("<b>" + by.nick + "</b>  <color=#B8B8B8>" + (part == Head ? "headshot" : "killed") + "</color>  <b>" + f.nick + "</b>", Time.time + 5f));
+		feed.Add(new KeyValuePair<string, float>("<b>" + by.nick + "</b>  <color=#B8B8B8>" + (part == Head ? "headshot" : part == Blade ? "knifed" : "killed") + "</color>  <b>" + f.nick + "</b>", Time.time + 5f));
 		if (feed.Count > 5) feed.RemoveAt(0);
 		if (f.id == MyId)
 		{
 			down = true;
 			killer = by.nick;
 			backAt = Time.time + Wait;
-			ShutPage();
+			Chosen();
 			fpc.enabled = false;
 			var input = FindObjectOfType<InputManager>(true);
 			if (input != null) { input.GetComponent<InputData>().ResetInput(); input.gameObject.SetActive(false); }
@@ -561,6 +598,7 @@ public class Run2Fight : MonoBehaviour
 		if (!On || SceneManager.GetActiveScene().name != "GameScene") return;
 		if (!ready) { Begin(); if (!ready) return; }
 		if (Run2Room.In && MyId < 0) return;
+		if (asking && page == null && !Run2Loading.On) { if (Host) OpenPage(); else asking = false; }
 		if (Host) HostTick();
 		if (Time.time >= speedAt)
 		{
@@ -579,8 +617,8 @@ public class Run2Fight : MonoBehaviour
 			var y = o.Value.body.GetComponentInChildren<Animator>(true);
 			if (y != null && y.GetComponent<Run2Aim>() == null) Run2Aim.On(y.transform);
 		}
-		if (page != null && (Input.GetKeyDown(KeyCode.Escape) || Run2Settings.Open)) ShutPage();
-		else if (Run2Keys.Down(Run2Bind.Bots) && !Run2Settings.Typing && !Run2Settings.Open && FindObjectOfType<SettingsCanvas>() == null) { if (page != null) ShutPage(); else OpenPage(); }
+		if (page != null && (Input.GetKeyDown(KeyCode.Escape) || Run2Settings.Open)) Chosen();
+		else if (Run2Keys.Down(Run2Bind.Bots) && !Run2Settings.Typing && !Run2Settings.Open && FindObjectOfType<SettingsCanvas>() == null) { if (page != null) Chosen(); else OpenPage(); }
 		Board();
 		foreach (var s in streaks) if (s.line != null && s.line.enabled && Time.time > s.until) { s.line.enabled = false; s.spark.gameObject.SetActive(false); }
 	}
@@ -594,11 +632,12 @@ public class Run2Fight : MonoBehaviour
 		health.color = hp > 30 ? Color.white : new Color(1f, .35f, .3f);
 		bar.rectTransform.sizeDelta = new Vector2(2.6f * hp, 12f);
 		bar.color = health.color;
-		ammo.text = Run2View.Reloading ? "<size=36>RELOADING</size>" : Run2View.Rounds + " <size=30>/ 20</size>";
+		ammo.text = Run2Sight.Left;
+		if (ammoBox.activeSelf != (Holds == GunId)) ammoBox.SetActive(Holds == GunId);
 		for (int i = 0; i < 4; i++)
 		{
 			cross[i].rectTransform.anchoredPosition = Quaternion.Euler(0f, 0f, i * 90f) * Vector3.up * 14f;
-			cross[i].enabled = !down;
+			cross[i].enabled = !down && !Run2View.Aiming;
 			mark[i].enabled = Time.time < markUntil;
 		}
 		red.color = new Color(.8f, .05f, .03f, down ? .32f : Mathf.Clamp01(1f - (Time.time - hurtAt) * 2.2f) * .3f);
@@ -618,16 +657,19 @@ public class Run2Fight : MonoBehaviour
 			cross[i] = Run2Menu.Box("cross", hud, Mid, Mid, Vector2.zero, new Vector2(3f, 14f), Mid, new Color(1f, 1f, 1f, .92f)).GetComponent<Image>();
 			cross[i].transform.localRotation = Quaternion.Euler(0f, 0f, i * 90f);
 			cross[i].gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, .6f);
-			mark[i] = Run2Menu.Box("hit", hud, Mid, Mid, Quaternion.Euler(0f, 0f, 45f + i * 90f) * Vector3.up * 24f, new Vector2(4f, 18f), Mid, Color.white).GetComponent<Image>();
+			mark[i] = Run2Menu.Box("hit", hud, Mid, Mid, Quaternion.Euler(0f, 0f, 45f + i * 90f) * Vector3.up * 28f, new Vector2(5f, 24f), Mid, Color.white).GetComponent<Image>();
 			mark[i].transform.localRotation = Quaternion.Euler(0f, 0f, 45f + i * 90f);
+			mark[i].gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, .7f);
 			mark[i].enabled = false;
 		}
 		var dark = new Color(.07f, .07f, .07f, .78f);
 		var low = Run2Menu.Round("health", hud, new Vector2(.5f, 0f), new Vector2(.5f, 0f), new Vector2(0f, 35f), new Vector2(300f, 104f), new Vector2(.5f, 0f), dark);
 		health = Put(low, "100", new Vector2(20f, 8f), 58, TextAnchor.MiddleLeft, 260f);
 		bar = Run2Menu.Box("bar", low, Vector2.zero, Vector2.zero, new Vector2(20f, 14f), new Vector2(260f, 12f), Vector2.zero, Color.white).GetComponent<Image>();
-		var right = Run2Menu.Round("ammo", hud, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-35f, 35f), new Vector2(300f, 104f), new Vector2(1f, 0f), dark);
-		ammo = Put(right, "20", Vector2.zero, 50, TextAnchor.MiddleCenter, 300f);
+		var right = Run2Menu.Round("ammo", hud, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-35f, 35f), Run2Sight.Box, new Vector2(1f, 0f), dark);
+		ammo = Run2Menu.Words(right, "", Run2Sight.Letters, TextAnchor.MiddleCenter, Color.white);
+		ammo.fontStyle = FontStyle.Bold;
+		ammoBox = right.gameObject;
 		news = Run2Menu.Words(Run2Menu.Rect("news", hud, Vector2.one, Vector2.one, new Vector2(-58f, -205f), new Vector2(900f, 260f), Vector2.one), "", 30, TextAnchor.UpperRight, Color.white);
 		big = Run2Menu.Words(Run2Menu.Rect("big", hud, Mid, Mid, new Vector2(0f, 150f), new Vector2(1700f, 240f), Mid), "", 72, TextAnchor.MiddleCenter, Color.white);
 		big.fontStyle = FontStyle.Bold;
@@ -680,6 +722,12 @@ public class Run2Fight : MonoBehaviour
 		page = null;
 	}
 
+	void Chosen()
+	{
+		asking = false;
+		ShutPage();
+	}
+
 	void SetBots(int n, int s)
 	{
 		bots = Mathf.Clamp(n, 0, MostBots);
@@ -708,7 +756,7 @@ public class Run2Fight : MonoBehaviour
 			Press(p, "+", 330f, -230f, 170f, false, () => SetBots(bots + 1, skill));
 			for (int i = 0; i < 3; i++) { int n = i; Press(p, Skills[i], (i - 1) * 280f, -340f, 260f, skill == i, () => SetBots(bots, n)); }
 		}
-		Press(p, "DONE", 0f, -450f, 400f, false, ShutPage);
+		Press(p, "DONE", 0f, -450f, 400f, false, Chosen);
 	}
 
 	static void Press(Transform on, string words, float x, float y, float wide, bool bright, Action click)

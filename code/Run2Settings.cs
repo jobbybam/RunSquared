@@ -61,6 +61,7 @@ public class Run2Settings : MonoBehaviour
 
 	public static void Say(string text)
 	{
+		text = Run2Words.T(text);
 		message = text;
 		messageUntil = Time.unscaledTime + 6f;
 		if (Run2BhopHud.Visible) Run2BhopHud.Say("notification", text, "");
@@ -98,6 +99,7 @@ public class Run2Settings : MonoBehaviour
 		go.AddComponent<Run2Custom>();
 		go.AddComponent<Run2News>();
 		go.AddComponent<Run2Sight>();
+		if (!Application.isBatchMode) Run2First.Ask();
 	}
 
 	void Update()

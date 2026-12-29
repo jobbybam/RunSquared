@@ -563,7 +563,7 @@ public class Run2Race : MonoBehaviour
 		t.characterSize = size;
 		t.anchor = TextAnchor.MiddleCenter;
 		t.fontStyle = FontStyle.Bold;
-		t.text = s;
+		t.text = Run2Words.T(s);
 		return t;
 	}
 

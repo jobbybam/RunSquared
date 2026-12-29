@@ -8,6 +8,23 @@ public static class Run2Look
 	public static bool ShowHands, Sway, Inspect, Gloves, Legs, RaceGhost, Music, Smooth, FpsCounter, BhopCamera, QuickRespawn, Keystrokes, MotionBlur, Ping, Third, Solo, AutoButtons, OwnCape, OwnFace, HideCustom, BhopOnPro, ProOnBhop, Crosshair, Deaths = true, ShareRun2 = true;
 	public static float ThirdFar = 3.6f;
 
+	public static int Second;
+	public static bool Two;
+	public static bool Swapped;
+
+	static bool Shoots(int id) { return id == Run2Fight.GunId; }
+
+	public static bool CanSwap { get { return Two || Run2Fight.On; } }
+
+	public static int InHand
+	{
+		get
+		{
+			if (Run2Fight.On) return !Swapped ? Run2Fight.GunId : !Shoots(Knife) ? Knife : !Shoots(Second) ? Second : 6;
+			return Two && Swapped ? Second : Knife;
+		}
+	}
+
 	public static string[] Knives { get { return Run2Knives.Names; } }
 	public static readonly int[] FpsLimits = { 0, 60, 90, 120, 144, 165, 240, -1 };
 	public static readonly float[] Fovs = { 0f, 90f, 100f, 110f, 60f };
@@ -37,6 +54,7 @@ public static class Run2Look
 		Repair();
 		if (PlayerPrefs.GetInt("run2_legs_off", 0) == 0) { Set("legs", 0); Set("legs_off", 1); }
 		ready = true;
+		Two = Get("two", 0, 1) == 1; Second = Get("second", Run2Fight.GunId, 53);
 		Knife = Get("knife", 6, 53); Sky = Get("sky", -1, 99); Names = Get("names", 0, 3); NameColour = Get("namecolour", 4, 8);
 		Fps = Get("fps", 0, FpsLimits.Length - 1); Fov = Get("fov", 0, Fovs.Length - 1);
 		Cape = Get("cape", 0, 17); Effect = Get("effect", 0, 6); ProLevel = Get("prolevel", 0, 999); BhopRank = Get("bhoprank", 0, 19); Glove = Get("glove", 0, Run2Arms.Gloves.Length - 1); Third = Get("third", 0, 1) == 1; ThirdFar = Get("thirdfar", 36, 90) / 10f; if (ThirdFar < 1.6f) ThirdFar = 3.6f;
@@ -51,6 +69,7 @@ public static class Run2Look
 	public static void Save()
 	{
 		if (!ready) return;
+		Set("two", Two); Set("second", Second);
 		Set("knife", Knife); Set("sky", Sky); Set("names", Names); Set("namecolour", NameColour);
 		Set("fps", Fps); Set("fov", Fov);
 		Set("cape", Cape); Set("effect", Effect); Set("prolevel", ProLevel); Set("bhoprank", BhopRank); Set("glove", Glove); Set("third", Third); Set("thirdfar", Mathf.RoundToInt(ThirdFar * 10f));

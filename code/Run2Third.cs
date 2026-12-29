@@ -115,7 +115,7 @@ public class Run2Third : MonoBehaviour
 		body.SetPositionAndRotation(fpc.transform.TransformPoint(shift), Quaternion.Euler(0f, Run2Emotes.Mine > 0 ? Run2Emotes.Yaw : fpc.transform.eulerAngles.y, right ? 30f : left ? -30f : 0f));
 		Move(left || right);
 		if (Run2Maps.Active) Wear();
-		if (moves != null) Run2Poser.Play(moves.transform, Run2Emotes.Mine, Run2Look.Knife);
+		if (moves != null) Run2Poser.Play(moves.transform, Run2Emotes.Mine, Run2Look.InHand);
 	}
 
 	void Move(bool wall)
@@ -150,9 +150,9 @@ public class Run2Third : MonoBehaviour
 			if (effectOn != null) Destroy(effectOn);
 			effectOn = Run2Players.Sparkle(hips, effect - 1);
 		}
-		if (held != Run2Look.Knife)
+		if (held != Run2Look.InHand)
 		{
-			held = Run2Look.Knife;
+			held = Run2Look.InHand;
 			if (heldOn != null) Destroy(heldOn);
 			heldOn = Run2Held.Give(body, held);
 		}

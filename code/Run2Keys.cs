@@ -2,20 +2,20 @@ using System;
 using System.Linq;
 using UnityEngine;
 
-public enum Run2Bind { Forward, Back, Left, Right, Jump, Restart, Reload, Inspect, Third, Freecam, Spectate, WatchTop, Emotes, AutoJump, AutoWalk, Players, Bots, Chat, Radio, Mouse }
+public enum Run2Bind { Forward, Back, Left, Right, Jump, Restart, Reload, Inspect, Third, Freecam, Spectate, WatchTop, Emotes, AutoJump, AutoWalk, Players, Bots, Chat, Radio, Mouse, Swap }
 
 public static class Run2Keys
 {
 	public static readonly string[] Labels =
 	{
 		"Forward", "Back", "Left", "Right", "Jump", "Restart", "Reload the M4A1-S", "Inspect", "Third person", "Freecam", "Spectate", "Watch the top run",
-		"Emotes  (hold)", "Auto jump", "Auto walk", "Player list  (hold)", "Bots on Industrial", "Chat", "Radio", "Free the mouse  (hold)"
+		"Emotes  (hold)", "Auto jump", "Auto walk", "Player list  (hold)", "Bots on Industrial", "Chat", "Radio", "Free the mouse  (hold)", "Swap weapon"
 	};
 
 	static readonly KeyCode[] Normal =
 	{
 		KeyCode.W, KeyCode.S, KeyCode.A, KeyCode.D, KeyCode.Space, KeyCode.R, KeyCode.X, KeyCode.F, KeyCode.B, KeyCode.V, KeyCode.T, KeyCode.L,
-		KeyCode.G, KeyCode.J, KeyCode.H, KeyCode.Tab, KeyCode.K, KeyCode.C, KeyCode.M, KeyCode.LeftAlt
+		KeyCode.G, KeyCode.J, KeyCode.H, KeyCode.Tab, KeyCode.K, KeyCode.C, KeyCode.M, KeyCode.LeftAlt, KeyCode.Q
 	};
 
 	static readonly KeyCode[] All = ((KeyCode[])Enum.GetValues(typeof(KeyCode))).Distinct().Where(k => k != KeyCode.None && k != KeyCode.Escape && k != KeyCode.F1 && k != KeyCode.Mouse0 && k != KeyCode.Mouse1 && k < KeyCode.JoystickButton0).ToArray();
@@ -32,7 +32,12 @@ public static class Run2Keys
 	{
 		now = Normal.Select((k, i) => (KeyCode)PlayerPrefs.GetInt("run2_key_" + (Run2Bind)i, (int)k)).ToArray();
 		for (int i = 0; i < now.Length; i++) if (!All.Contains(now[i])) now[i] = Normal[i];
+		int s = (int)Run2Bind.Swap;
+		if (!PlayerPrefs.HasKey("run2_key_Swap")) now[s] = new[] { KeyCode.Q, KeyCode.Z, KeyCode.N, KeyCode.Y, KeyCode.U }.FirstOrDefault(k => !now.Take(s).Contains(k));
+		if (now[s] == KeyCode.None) now[s] = KeyCode.Q;
 	}
+
+	public static bool Free(KeyCode k) { if (now == null) Load(); return !now.Contains(k); }
 
 	public static KeyCode Get(Run2Bind b) { if (now == null) Load(); return now[(int)b]; }
 
